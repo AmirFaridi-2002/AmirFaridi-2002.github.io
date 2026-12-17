@@ -27,6 +27,7 @@ pagination:
   </div>
   {% endif %}
 
+{% if site.posts.size > 0 %}
 {% if site.display_tags and site.display_tags.size > 0 or site.display_categories and site.display_categories.size > 0 %}
 
   <div class="tag-category-list">
@@ -53,6 +54,7 @@ pagination:
     </ul>
   </div>
   {% endif %}
+{% endif %}
 
 {% assign featured_posts = site.posts | where: "featured", "true" %}
 {% if featured_posts.size > 0 %}
