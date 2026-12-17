@@ -70,7 +70,13 @@
 {% endif %}
 <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url | bust_css_cache }}">
 {% include palette-styles.liquid %}
-<noscript><style>.nav-item--palette { display: none !important; }</style></noscript>
+<noscript>
+  <style>
+    .nav-item--palette {
+      display: none !important;
+    }
+  </style>
+</noscript>
 <link rel="canonical" href="{{ page.url | replace:'index.html','' | absolute_url }}">
 
 {% if site.enable_darkmode %}
