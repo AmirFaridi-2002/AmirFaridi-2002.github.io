@@ -1,0 +1,34 @@
+{% comment %}The first record is the default; all named choices come from the same YAML source.{% endcomment %}
+{% assign default_palette = site.data.palettes | first %}
+<style id="site-palette-variants">
+  :root {
+    --site-bg: {{ default_palette.background }};
+    --site-panel: {{ default_palette.surface }};
+    --site-line: {{ default_palette.border }};
+    --site-gold: {{ default_palette.accent }};
+    --site-muted: {{ default_palette.text_muted }};
+    --site-ink: {{ default_palette.text_primary }};
+    --site-focus: {{ default_palette.focus | default: default_palette.accent }};
+    {% if default_palette.code_bg %}
+      --site-code-bg: {{ default_palette.code_bg }};
+    {% else %}
+      --site-code-bg: color-mix(in srgb, {{ default_palette.background }} 84%, #000);
+    {% endif %}
+  }
+  {% for palette in site.data.palettes %}
+    :root[data-site-palette="{{ palette.id }}"] {
+      --site-bg: {{ palette.background }};
+      --site-panel: {{ palette.surface }};
+      --site-line: {{ palette.border }};
+      --site-gold: {{ palette.accent }};
+      --site-muted: {{ palette.text_muted }};
+      --site-ink: {{ palette.text_primary }};
+      --site-focus: {{ palette.focus | default: palette.accent }};
+      {% if palette.code_bg %}
+        --site-code-bg: {{ palette.code_bg }};
+      {% else %}
+        --site-code-bg: color-mix(in srgb, {{ palette.background }} 84%, #000);
+      {% endif %}
+    }
+  {% endfor %}
+</style>

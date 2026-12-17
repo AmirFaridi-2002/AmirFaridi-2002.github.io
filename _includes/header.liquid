@@ -1,29 +1,35 @@
 <header>
   <!-- Nav Bar -->
-  <nav id="navbar" class="navbar navbar-light navbar-expand-sm {% if site.navbar_fixed %}fixed-top{% else %}sticky-top{% endif %}" role="navigation">
+  <nav
+    id="navbar"
+    class="navbar navbar-light navbar-expand-lg {% if site.navbar_fixed %}fixed-top{% else %}sticky-top{% endif %}"
+    role="navigation"
+    aria-label="Main navigation"
+  >
     <div class="container">
-      {% if page.permalink != '/' %}
-        <a class="navbar-brand title font-weight-lighter" href="{{ site.baseurl }}/">
-          {% if site.title == 'blank' %}
-            {% if site.first_name %}
-              <span class="font-weight-bold">
-                {{- site.first_name -}}
-              </span>
-            {% endif %}
-            {% if site.middle_name %}
-              {{- site.middle_name -}}
-            {% endif %}
-            {% if site.last_name %}
-              {{- site.last_name -}}
-            {% endif %}
-          {% else %}
-            {{- site.title -}}
+      <a class="navbar-brand title" href="{{ '/' | relative_url }}" aria-label="Amir Faridi — home">
+        <svg class="realm-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+          <circle cx="20" cy="20" r="13.5" fill="none" stroke="currentColor" stroke-width=".65" opacity=".55"></circle>
+          <path d="M20 5v8m0 14v8M5 20h8m14 0h8M20 11l2.4 6.6L29 20l-6.6 2.4L20 29l-2.4-6.6L11 20l6.6-2.4Z" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round"></path>
+          <circle cx="20" cy="20" r="2" fill="currentColor"></circle>
+        </svg>
+        {% if site.title == 'blank' %}
+          {% if site.first_name %}
+            <span class="font-weight-bold">
+              {{- site.first_name -}}
+            </span>
           {% endif %}
-        </a>
-      {% elsif site.enable_navbar_social %}
-        <!-- Social Icons -->
-        <div class="navbar-brand social">{% include social.liquid %}</div>
-      {% endif %}
+          {% if site.middle_name %}
+            {{- site.middle_name -}}
+          {% endif %}
+          {% if site.last_name %}
+            {{- site.last_name -}}
+          {% endif %}
+        {% else %}
+          {{- site.title -}}
+        {% endif %}
+      </a>
       <!-- Navbar Toggle -->
       <button
         class="navbar-toggler collapsed ml-auto"
@@ -117,21 +123,19 @@
               {% endif %}
             {% endif %}
           {% endfor %}
+          <li class="nav-item nav-item--palette">
+            <label for="site-palette-select">Palette</label>
+            <select id="site-palette-select" name="site-palette" aria-label="Color palette">
+              {% for palette in site.data.palettes %}
+                <option value="{{ palette.id }}">{{ palette.label }}</option>
+              {% endfor %}
+            </select>
+          </li>
           {% if site.search_enabled %}
             <!-- Search -->
             <li class="nav-item">
-              <button id="search-toggle" title="Search" onclick="openSearchModal()">
-                <span class="nav-link">ctrl k <i class="ti ti-search"></i></span>
-              </button>
-            </li>
-          {% endif %}
-          {% if site.enable_darkmode %}
-            <!-- Toogle theme mode -->
-            <li class="toggle-container">
-              <button id="light-toggle" title="Change theme">
-                <i class="ti ti-sun-moon" id="light-toggle-system"></i>
-                <i class="ti ti-moon-filled" id="light-toggle-dark"></i>
-                <i class="ti ti-sun-filled" id="light-toggle-light"></i>
+              <button id="search-toggle" type="button" aria-label="Search this site" title="Search (Ctrl+K)" onclick="openSearchModal()">
+                <span class="nav-link">Search <i class="ti ti-search" aria-hidden="true"></i></span>
               </button>
             </li>
           {% endif %}

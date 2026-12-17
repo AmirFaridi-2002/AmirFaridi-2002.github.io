@@ -72,11 +72,6 @@
       year: 2023-2025
       description:
         - Trees, Van Emde Boas Tree, Time Complexity
-    - title: Basic Quantum Computing
-      institution: QIran Summer School
-      year: 2023
-      description:
-        - Qiskit, Grover algorithm for Max-Cut Problem
 
 - title: Technical Skills
   type: map

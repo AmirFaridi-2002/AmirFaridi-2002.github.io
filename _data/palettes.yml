@@ -1,0 +1,49 @@
+# Single source of truth for the site-wide palette preview.
+# The first entry is the default when no palette has been saved.
+# Keep the six user-supplied values of each alternative exactly as given.
+- id: forest
+  label: Forest
+  background: "#101C19"
+  surface: "#1B2C26"
+  border: "#34483D"
+  accent: "#C5A572"
+  text_muted: "#8FA38C"
+  text_primary: "#E8DFC8"
+
+- id: olive
+  label: Olive
+  background: "#191D19"
+  surface: "#2B3027"
+  border: "#4C5540"
+  accent: "#C6A875"
+  text_muted: "#B4B49C"
+  text_primary: "#E0D6C1"
+
+- id: slate
+  label: Slate
+  background: "#141B24"
+  surface: "#242F3C"
+  border: "#465766"
+  accent: "#C4AC7D"
+  text_muted: "#A3ADB5"
+  text_primary: "#EAE6DC"
+
+- id: hearth
+  label: Hearth
+  background: "#211C17"
+  surface: "#332B21"
+  border: "#51543B"
+  accent: "#D1B47C"
+  text_muted: "#B9AB91"
+  text_primary: "#EFE2C8"
+
+- id: original
+  label: Original navy
+  background: "#101923"
+  surface: "#192735"
+  border: "#3b4d59"
+  accent: "#d1ae77"
+  text_muted: "#aeb8bf"
+  text_primary: "#e8e7df"
+  focus: "#f3c778"
+  code_bg: "#0b141d"

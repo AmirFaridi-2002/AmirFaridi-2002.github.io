@@ -16,17 +16,15 @@ profile:
 selected_papers: false # includes a list of papers marked as "selected={true}"
 social: true # includes social icons at the bottom of the page
 
-announcements:
-  enabled: true # includes a list of news items
-  scrollable: true # adds a vertical scroll bar if there are more than 3 news items
-  limit: 5 # leave blank to include all the news in the `_news` folder
-
 latest_posts:
-  enabled: true
+  enabled: false
   scrollable: true # adds a vertical scroll bar if there are more than 3 new posts items
   limit: 3 # leave blank to include all the blog posts
 ---
 
-Hi :)
+<div class="home-actions">
+  <a class="home-actions__primary" href="{{ '/projects/' | relative_url }}">Explore projects <span aria-hidden="true">↗</span></a>
+  <a class="home-actions__secondary" href="{{ '/books/' | relative_url }}">Browse books <span aria-hidden="true">→</span></a>
+</div>
 
-<!--- The image you see is a picture of [Tom Bombadil](/tom-bombadil)  😄 --->
+<!-- The portrait is a nod to [Tom Bombadil](/tom-bombadil). -->

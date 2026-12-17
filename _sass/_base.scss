@@ -394,7 +394,6 @@ ul.task-list input[type="checkbox"] {
   }
 }
 
-#light-toggle,
 #search-toggle {
   padding: 0;
   border: 0;
@@ -661,15 +660,6 @@ footer.sticky-bottom {
   position: relative;
 }
 
-// Distill
-
-.distill {
-  a:hover {
-    border-bottom-color: var(--global-theme-color);
-    text-decoration: none;
-  }
-}
-
 // Projects
 
 .projects {
@@ -913,15 +903,6 @@ code {
   background-color: var(--global-code-bg-color);
   border-radius: 3px;
   padding: 3px 3px;
-}
-
-// Transitioning Themes
-html.transition,
-html.transition *,
-html.transition *:before,
-html.transition *:after {
-  transition: all 750ms !important;
-  transition-delay: 0 !important;
 }
 
 // Extra Markdown style (post Customization)
@@ -1348,7 +1329,9 @@ figure.cover {
   vertical-align: top;
   width: 170px;
   box-shadow: 0 2px 4px var(--global-divider-color);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 
   &:hover {
     transform: translateY(-5px);
@@ -1448,7 +1431,7 @@ figure.cover {
   padding: 2rem;
   background: var(--global-card-bg-color);
   border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
 }
 
 .hero-title {
@@ -1526,36 +1509,18 @@ figure.cover {
   justify-content: center;
 }
 
-.chapter-header::before, .chapter-header::after {
+.chapter-header::before,
+.chapter-header::after {
   content: "";
   flex: 1;
   border-bottom: 1px solid var(--global-divider-color);
   margin: 0 20px;
 }
 
-.fade-up {
-  opacity: 0;
-  transform: translateY(30px);
-  transition: opacity 0.8s ease-out, transform 0.8s ease-out;
-}
-
-.fade-up.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.book-hover-3d {
-  display: inline-block;
-  perspective: 1000px;
-}
-
 .book-hover-3d img {
-  transition: transform 0.5s ease;
-  transform-origin: left center;
-  box-shadow: inset 4px 0 10px rgba(0, 0, 0, 0.1), inset -1px 0 2px rgba(255, 255, 255, 0.3), 5px 5px 15px rgba(0, 0, 0, 0.15);
+  transition: opacity 150ms ease;
 }
 
 .book-hover-3d:hover img {
-  transform: rotateY(-20deg) scale(1.05);
-  box-shadow: inset 4px 0 10px rgba(0, 0, 0, 0.1), inset -1px 0 2px rgba(255, 255, 255, 0.3), 15px 10px 25px rgba(0, 0, 0, 0.25);
+  opacity: 0.86;
 }

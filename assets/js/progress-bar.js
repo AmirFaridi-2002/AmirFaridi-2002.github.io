@@ -46,10 +46,9 @@ function getCurrentScrollPosition() {
 }
 
 function initializeProgressElement() {
-  let navbarHeight = $("#navbar").outerHeight(true);
-  $("body").css({ "padding-top": navbarHeight });
-  $("progress-container").css({ "padding-top": navbarHeight });
-  progressBar.css({ top: navbarHeight });
+  // The fixed masthead keeps a constant height; the expanded mobile menu
+  // overlays content and must not change the body's top padding.
+  progressBar.css({ top: 64 });
   progressBar.attr({
     max: getDistanceToScroll(),
     value: getCurrentScrollPosition(),

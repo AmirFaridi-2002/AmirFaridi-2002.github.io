@@ -60,7 +60,7 @@ Her answer begins with a historical reset. The modern moral instinct treats war 
 
 She threads this through art and literature:
 
-- In the *Iliad*, the gruesome detail is not gratuitous; it is part of how epic storytelling works. It culminates. It lingers. It insists.
+- In the _Iliad_, the gruesome detail is not gratuitous; it is part of how epic storytelling works. It culminates. It lingers. It insists.
 - In Renaissance battle painting (she quotes Leonardo’s instructions), the demand is for concreteness: twisted limbs, clenched teeth, dust, blood—enough detail that the scene cannot be softened into pageantry.
 - And in the long tradition after that, atrocity has been rendered not only to document, but also to create a kind of terrible aesthetic charge—what she calls a “challenging” beauty that depends on detachment as much as on compassion.
 
@@ -68,14 +68,14 @@ By the end of the chapter, her critique lands in a very contemporary place: even
 
 ---
 
-## So what is *Regarding the Pain of Others* really about?
+## So what is _Regarding the Pain of Others_ really about?
 
 This book is Sontag’s extended meditation on what it means to look at images of suffering—especially war photographs—and to believe that looking is a form of witnessing.
 
 Across its short, numbered chapters, she circles a set of stubborn questions:
 
 - What do photographs of atrocity actually do to the viewer: provoke empathy, provoke action, provoke cynicism, or simply become another consumable spectacle?
-- Why do we treat photographs as evidence, and what kinds of truth do they *not* supply (context, causes, responsibility, the lived interior of pain)?
+- Why do we treat photographs as evidence, and what kinds of truth do they _not_ supply (context, causes, responsibility, the lived interior of pain)?
 - How much of what we “see” in an image is carried by captions, narratives, and the political frames around it?
 - What is the difference between remembering through images and understanding through history?
 

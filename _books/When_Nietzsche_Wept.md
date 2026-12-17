@@ -5,7 +5,6 @@ author: Irvin D. Yalom
 
 cover: assets/img/book_covers/When_Nietzsche_Wept.jpg
 
-
 isbn: 0062009303
 
 date: 2026-07-12
@@ -44,7 +43,7 @@ summary: "A philosophical novel about obsession, loneliness, therapy, and the co
 
 > "Become who you are."
 
-*When Nietzsche Wept* is a strange and beautiful kind of novel: part historical imagination, part philosophical dialogue, part psychological case study. On the surface, it is about a fictional meeting between Friedrich Nietzsche and the Viennese physician Josef Breuer. But the real subject of the book is not simply Nietzsche, Breuer, or the origins of psychoanalysis. It is the question of what happens when two people who are both suffering try to hide their suffering behind intelligence, pride, duty, and professional roles.
+_When Nietzsche Wept_ is a strange and beautiful kind of novel: part historical imagination, part philosophical dialogue, part psychological case study. On the surface, it is about a fictional meeting between Friedrich Nietzsche and the Viennese physician Josef Breuer. But the real subject of the book is not simply Nietzsche, Breuer, or the origins of psychoanalysis. It is the question of what happens when two people who are both suffering try to hide their suffering behind intelligence, pride, duty, and professional roles.
 
 The premise is almost theatrical. Nietzsche arrives as a patient, suffering from terrible migraines, bodily pain, isolation, and emotional wounds he refuses to name. Breuer is supposed to be the healer. He is the physician, the rational man, the one with authority. But as the novel unfolds, this arrangement slowly breaks down. Breuer is not outside the illness of the human condition. He is himself trapped: in obsession, in dissatisfaction, in the feeling that his respectable life has become a cage.
 
@@ -114,7 +113,7 @@ This is where Nietzsche’s influence on Breuer becomes therapeutic. Nietzsche d
 
 ## Amor fati and the hard art of accepting one’s life
 
-The philosophical center of the book is Nietzsche’s idea of *amor fati*: love of fate.
+The philosophical center of the book is Nietzsche’s idea of _amor fati_: love of fate.
 
 This does not mean passive resignation. It does not mean pretending that suffering is good, or that every wound is secretly beautiful. It means something harder: the refusal to relate to one’s life as a mistake.
 
