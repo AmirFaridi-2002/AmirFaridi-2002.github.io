@@ -123,6 +123,9 @@ collections:
     output: true
   projects:
     output: true
+  notes:
+    output: true
+    permalink: /notes/:name/
 
 # -----------------------------------------------------------------------------
 # Jekyll settings
