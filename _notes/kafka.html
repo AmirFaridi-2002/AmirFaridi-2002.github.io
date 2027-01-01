@@ -1,0 +1,78 @@
+---
+layout: note
+reference: kafka
+title: Apache Kafka
+permalink: /notes/kafka/
+field: distributed systems
+tags:
+  - Apache Kafka
+  - event streaming
+  - messaging
+  - stream processing
+  - replication
+  - fault tolerance
+description: "Explore Kafka 4.4 through 20 chapters, interactive labs, CLI commands, programming examples and failure scenarios."
+search_aliases:
+  - cheat sheet cheatsheet
+  - producers consumers partitions brokers offsets lag
+  - KRaft Kafka Connect Kafka Streams
+  - Python Java transactions consumer groups
+---
+
+{% assign kafka = site.data.kafka %}
+<div class="field-reference" id="kafka-reference">
+  <div class="bar" role="search" aria-label="Kafka reference" hidden>
+    <input class="search" id="kafka-search" type="search" aria-label="Search Kafka" placeholder="Search topics, commands, errors… (/)" />
+    <button class="control" id="compact" aria-pressed="false">Compact view</button>
+    <button class="control" id="reset">Clear filters</button>
+  </div>
+  <div class="layout">
+    <aside aria-label="Kafka chapters">
+      <a href="#kafka-reference">Overview</a>
+      {% for section in kafka.sections %} {% if forloop.index == 21 %}
+      <div class="nav-title">Reference</div>
+      {% endif %}
+      <a href="#{{ section.id }}"
+        >{% if forloop.index <= 20 %}<span class="number">{{ forloop.index }}</span>{% endif %}{{ section.title | escape }}</a
+      >
+      {% endfor %}
+    </aside>
+    <div class="chapters">
+      <select class="control mobile-nav" id="jump" aria-label="Jump to chapter" hidden>
+        <option value="">Jump to chapter…</option>
+        {% for section in kafka.sections %}
+        <option value="{{ section.id }}">{{ section.title | escape }}</option>
+        {% endfor %}
+      </select>
+      <div class="scope">{{ kafka.scope }}</div>
+      <div class="stats">{{ kafka.stats }}</div>
+      <div class="tools" hidden>
+        {{ kafka.filters }}
+        <button class="control" id="expand">Expand all</button>
+        <button class="control" id="collapse">Collapse all</button>
+      </div>
+      <p class="filterzero" id="empty" hidden>No matches. Try another term or clear the filters.</p>
+      {% for section in kafka.sections %}
+      <details id="{{ section.id }}" class="chapter" data-level="{{ section.level }}" data-topic="{{ section.topic }}">
+        <summary>
+          <h2>{{ section.meta | replace: 'div', 'span' }}{{ section.title | escape }}</h2>
+        </summary>
+        <div class="chapter-content">{{ section.content }}</div>
+        {% if section.cards.size > 0 %}
+        <div class="{% if section.id == 'chapter-15' %}cards{% else %}entries{% endif %}">
+          {% for card in section.cards %}
+          <details class="{{ card.kind }}" id="{{ card.id }}">
+            <summary>{{ card.summary }}</summary>
+            {{ card.body }}
+          </details>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <a href="#kafka-reference">↑ Overview</a>
+      </details>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script src="{{ '/assets/js/field-reference.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/kafka.js' | relative_url }}" defer></script>

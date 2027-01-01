@@ -1,0 +1,668 @@
+[
+  {
+    "id": "order-analytics",
+    "title": "What does an order count mean?",
+    "area": "Foundations",
+    "level": "Beginner",
+    "intro": "A shop records each order change and also keeps the latest state of every order. The two datasets answer different questions. These examples target native StarRocks 3.5 tables unless a card says otherwise.",
+    "cards": [
+      {
+        "title": "Choose the analytical workload",
+        "summary": "Scan many orders to answer one business question.",
+        "body": "Online analytical processing (OLAP) suits questions such as which stores recorded the most payments this month. A columnar scan can read the day, store and amount without decoding every descriptive field. Workers can sum locally before sending subtotals across the network. A checkout service deciding whether to reserve the last item needs a different transaction contract; keep that decision in the operational system."
+      },
+      {
+        "title": "Write down the grain",
+        "summary": "One order can produce several events.",
+        "body": "Order 8101 goes from placed to paid to refunded. An event report should still find a payment; a current-state report should no longer list a paid order. Define a payment here as a paid transition carrying a positive USD amount. Refunds have their own positive magnitude. Gross payments exclude refunds; net cash subtracts them on the day they occur."
+      },
+      {
+        "title": "Make the clock explicit",
+        "summary": "Event time and arrival time serve different purposes.",
+        "body": "Derive event_day from event_at in UTC before loading. A Monday payment that arrives on Wednesday changes Monday’s gross payments. Record arrival time separately so operators can measure delay. Recomputing only Wednesday’s event_day misses the change to Monday’s total, even if both days share a monthly partition."
+      },
+      {
+        "title": "Set up a clean practice space",
+        "summary": "Use a fresh database in the internal catalog.",
+        "body": "Start in default_catalog with permission to create a database and tables. Run the setup and table definitions once, in order. The examples leave replica settings to the deployment; a small lab must support its configured default. Use the same database when opening another session. The version check reports the StarRocks build rather than the client version.",
+        "code": "SELECT current_version();\nCREATE DATABASE sr_order_lab;\nUSE sr_order_lab;",
+        "caution": "If this name already exists, choose another unused name. Do not mix the sample inserts with existing business data."
+      }
+    ]
+  },
+  {
+    "id": "cluster-roles",
+    "title": "Follow a query through the cluster",
+    "area": "Foundations",
+    "level": "Beginner",
+    "intro": "A frontend plans the work. Where workers find the data depends on whether the cluster owns local replicas or uses shared storage. Node inspection commands may require administrative privileges; use the worker command for your deployment.",
+    "cards": [
+      {
+        "title": "Frontend (FE)",
+        "summary": "Separate planning time from scan time.",
+        "body": "The FE accepts SQL through the MySQL protocol, checks permissions, resolves metadata and optimizes a distributed plan. It coordinates execution and returns results. A slow metadata lookup can delay a query before a worker reads a single row. Compare planning and execution time before adding scan capacity.",
+        "code": "SHOW FRONTENDS;"
+      },
+      {
+        "title": "Backend (BE) in shared-nothing mode",
+        "summary": "Compute and local tablet storage share a node.",
+        "body": "BEs store replicas on local disks and run scan, join and aggregation operators. The scheduler can assign work near a replica. Adding a BE creates capacity, but existing tablets need time to rebalance. Watch disk use and replica movement alongside query latency after a scale-out.",
+        "code": "SHOW BACKENDS;"
+      },
+      {
+        "title": "Compute node (CN) in shared-data mode",
+        "summary": "Durable data lives outside the compute fleet.",
+        "body": "Shared-data clusters keep persistent table data in remote storage, such as object storage or HDFS. CNs execute queries and can cache data locally. A replacement CN can access the same durable data but may initially read more remote bytes. Compare cold and warm runs before judging the new fleet.",
+        "code": "SHOW COMPUTE NODES;",
+        "caution": "Local cache is disposable. Protect the remote objects and the metadata needed to interpret them."
+      },
+      {
+        "title": "Fragments and exchanges",
+        "summary": "Look for the point where rows cross workers.",
+        "body": "A fragment is a portion of the plan that can run in parallel instances. An exchange transfers results between fragments. For a daily total, local sums may turn millions of events into a few rows per worker. Grouping by a nearly unique event ID instead may send almost the entire input onward. The same scan can therefore have very different network costs."
+      }
+    ]
+  },
+  {
+    "id": "event-table",
+    "title": "Build an event ledger",
+    "area": "Design",
+    "level": "Beginner",
+    "intro": "Keep the raw transitions so that a disputed payment can be traced to a particular source event. The example uses calendar months for storage and days for reporting.",
+    "cards": [
+      {
+        "title": "Duplicate Key keeps repeated rows",
+        "summary": "The key organizes rows; it does not enforce uniqueness.",
+        "body": "Use a Duplicate Key table for append-only history. Here the leading columns order data by day and store within each tablet. The source supplies a globally unique event_id and a revision that increases within an order. StarRocks will still accept two identical rows. Check the actual definition before enabling a producer.",
+        "code": "CREATE TABLE order_events (\n  event_day DATE NOT NULL,\n  store_id BIGINT NOT NULL,\n  event_id BIGINT NOT NULL,\n  order_id BIGINT NOT NULL,\n  revision BIGINT NOT NULL,\n  event_at DATETIME NOT NULL,\n  event_kind VARCHAR(24) NOT NULL,\n  amount DECIMAL(18,2) NOT NULL,\n  campaign VARCHAR(64) NULL\n)\nDUPLICATE KEY (event_day, store_id, event_id)\nPARTITION BY date_trunc('month', event_day)\nDISTRIBUTED BY HASH(order_id) BUCKETS 8;\nSHOW CREATE TABLE order_events;"
+      },
+      {
+        "title": "Load a small reconciliation case",
+        "summary": "Include a refund, a missing campaign and a second store.",
+        "body": "Run this insert once. The placed event carries no cash. Payment event 102 has a matching refund the next day, while payment event 103 remains paid. These rows make it possible to spot a report that accidentally counts all transitions as payments or removes the payment when a refund arrives.",
+        "code": "INSERT INTO order_events VALUES\n('2025-03-01', 7, 101, 8101, 1, '2025-03-01 09:00:00', 'placed', 0.00, NULL),\n('2025-03-01', 7, 102, 8101, 2, '2025-03-01 09:02:00', 'paid', 35.00, NULL),\n('2025-03-01', 9, 103, 8102, 1, '2025-03-01 10:00:00', 'paid', 20.00, 'spring'),\n('2025-03-02', 7, 104, 8101, 3, '2025-03-02 08:15:00', 'refunded', 35.00, NULL);"
+      },
+      {
+        "title": "Represent money and identity",
+        "summary": "Use fixed scale for money and preserve meaningful zeros.",
+        "body": "DECIMAL(18,2) stores exact decimal values with two fractional digits. Choose precision for the largest accepted transaction, then test totals and intermediate arithmetic near the limit. BIGINT works for these numeric identifiers. If 007 and 7 identify different stores, keep the source key as a string throughout ingestion and joins. Group different currencies separately before any conversion."
+      },
+      {
+        "title": "Keep flexible fields out of critical predicates",
+        "summary": "Promote stable JSON attributes to typed columns.",
+        "body": "A raw JSON payload can retain optional fields while a producer evolves. Extract frequently filtered attributes such as event_kind during ingestion so that a type mismatch surfaces early and reports share a definition. Use DATE for the reporting day and DATETIME for the UTC wall-clock value. DATETIME does not preserve the producer’s original zone offset. Retain the original value separately if audits require it."
+      }
+    ]
+  },
+  {
+    "id": "state-and-keys",
+    "title": "Model the current order",
+    "area": "Design",
+    "level": "Intermediate",
+    "intro": "The latest order record serves lookups and operational dashboards. Its key is the business identity that must survive a correction.",
+    "cards": [
+      {
+        "title": "Primary Key upserts",
+        "summary": "Keep one visible version per order.",
+        "body": "The order ID is globally unique in this example. A full upsert supplies every field of the replacement row. The primary index locates an older row so that it can be marked deleted and a new row written. Queries can skip superseded rows without merging the full update history at read time.",
+        "code": "CREATE TABLE order_state (\n  order_id BIGINT NOT NULL,\n  store_id BIGINT NOT NULL,\n  revision BIGINT NOT NULL,\n  order_status VARCHAR(24) NOT NULL,\n  updated_at DATETIME NOT NULL\n)\nPRIMARY KEY (order_id)\nDISTRIBUTED BY HASH(order_id) BUCKETS 8;"
+      },
+      {
+        "title": "Test replacement with separate writes",
+        "summary": "Send two versions of the same key in order.",
+        "body": "The second statement supplies a newer snapshot of 8101. The lookup should return refunded while the event ledger still contains the original payment. The revision is ordinary data here; no merge condition is set. Loading the first statement again after the second could restore the paid status.",
+        "code": "INSERT INTO order_state VALUES\n(8101, 7, 2, 'paid', '2025-03-01 09:02:00'),\n(8102, 9, 1, 'paid', '2025-03-01 10:00:00');\nINSERT INTO order_state VALUES\n(8101, 7, 3, 'refunded', '2025-03-02 08:15:00');\nSELECT * FROM order_state WHERE order_id = 8101;"
+      },
+      {
+        "title": "Do not partition on a moving identity",
+        "summary": "A partition column can change which row gets replaced.",
+        "body": "Primary Key tables require the partition and hash distribution columns to belong to the primary key. Adding updated_day to the key would let yesterday’s and today’s versions coexist. Keep this table unpartitioned or use an immutable component that every writer can reproduce. For tenant-local IDs, include tenant_id in the key and in every lookup and join."
+      },
+      {
+        "title": "Recognize Unique Key tables",
+        "summary": "Replacement semantics can have different read costs.",
+        "body": "A Unique Key table returns the latest values for a repeated key using replacement semantics. It is common in older schemas. For a new update-heavy service, compare it against a Primary Key table under realistic update frequency and query concurrency. Include primary-index memory, local disk use and restart behavior in the comparison. Neither design automatically orders business changes by event_at."
+      }
+    ]
+  },
+  {
+    "id": "aggregate-state",
+    "title": "Store mergeable measurements",
+    "area": "Design",
+    "level": "Intermediate",
+    "intro": "Aggregate tables combine rows with the same grouping key. Design each value column around the operation that remains valid when batches arrive separately.",
+    "cards": [
+      {
+        "title": "Declare additive measures",
+        "summary": "Store payment count and gross amount at the same grain.",
+        "body": "The table keeps daily store totals. SUM combines contributions to a key during ingestion, compaction and, when needed, reads. It cannot recover which payment supplied the money. Keep the event ledger for disputes and for rebuilding metrics after a definition changes.",
+        "code": "CREATE TABLE daily_payments (\n  event_day DATE NOT NULL,\n  store_id BIGINT NOT NULL,\n  paid_count BIGINT SUM NOT NULL,\n  gross DECIMAL(24,2) SUM NOT NULL\n)\nAGGREGATE KEY (event_day, store_id)\nDISTRIBUTED BY HASH(store_id) BUCKETS 4;"
+      },
+      {
+        "title": "Feed contributions once",
+        "summary": "A second copy of the input increases the totals again.",
+        "body": "This illustrative backfill reads only payment events. Each group contributes a count and a sum. In a recurring pipeline, track immutable source slices and reconcile a slice before replay. A daily filter alone does not distinguish newly arrived payments from those processed yesterday.",
+        "code": "INSERT INTO daily_payments\nSELECT event_day, store_id, COUNT(*), SUM(amount)\nFROM order_events\nWHERE event_kind = 'paid'\n  AND event_day >= '2025-03-01' AND event_day < '2025-04-01'\nGROUP BY event_day, store_id;",
+        "caution": "Run once on an empty target. Aggregate keys combine repeated contributions rather than rejecting them."
+      },
+      {
+        "title": "Roll up a weighted average",
+        "summary": "Divide total dollars by total payments.",
+        "body": "A store with one payment and a store with many payments should not carry equal weight in the average payment size. Add the numerators and denominators separately, then divide. NULLIF makes a zero denominator yield an unknown average rather than inventing a zero-dollar transaction.",
+        "code": "SELECT event_day, SUM(gross) AS gross_usd,\n       SUM(gross) / NULLIF(SUM(paid_count), 0) AS avg_payment\nFROM daily_payments\nGROUP BY event_day\nORDER BY event_day;"
+      },
+      {
+        "title": "Separate distinct counts from sums",
+        "summary": "A returning buyer can appear on multiple days.",
+        "body": "Daily distinct buyer counts cannot be added to obtain monthly unique buyers. With stable nonnegative integer buyer IDs, bitmap unions can retain exact membership across groups. HyperLogLog unions trade exactness for a compact estimate. If the application has only string IDs, hashing into a bitmap introduces collision risk. Keep raw IDs when exact reconciliation is mandatory."
+      }
+    ]
+  },
+  {
+    "id": "partition-and-bucket",
+    "title": "Partition pruning and distribution",
+    "area": "Design",
+    "level": "Intermediate",
+    "intro": "A partition sets a coarse boundary for a scan. Buckets divide the work inside it. In a native table, each bucket of a partition corresponds to a tablet for the base index.",
+    "cards": [
+      {
+        "title": "Choose a lifecycle boundary",
+        "summary": "Keep partitions large enough to do useful work.",
+        "body": "The monthly date_trunc expression creates partitions as new months arrive. March events share a partition even when the report groups by day. Daily partitions can help with short retention or narrow backfills, but every additional partition brings tablets and metadata. Check actual partition names, ranges and bucket counts after the first load.",
+        "code": "SHOW PARTITIONS FROM order_events;"
+      },
+      {
+        "title": "Test a half-open date range",
+        "summary": "Include the first day and exclude the next boundary.",
+        "body": "A direct range on event_day gives the planner a simple partition predicate. The exclusive upper bound also composes cleanly with the next report. Compare selected partitions with the total in the scan node. The lab has only March data, so a one-of-one scan alone does not demonstrate pruning. Repeat on a representative multi-month dataset.",
+        "code": "EXPLAIN\nSELECT store_id, SUM(amount)\nFROM order_events\nWHERE event_day >= '2025-03-01'\n  AND event_day < '2025-04-01'\n  AND event_kind = 'paid'\nGROUP BY store_id;"
+      },
+      {
+        "title": "Match distribution to lookups",
+        "summary": "An equality predicate can narrow the tablet set.",
+        "body": "Hashing order_id keeps an order’s events together within each month. Supplying the full hash key lets StarRocks identify the relevant bucket in each selected partition. A date predicate alone does not choose a bucket. Random bucketing is an alternative for Duplicate Key tables when no stable key spreads writes well, but cannot provide that key-based pruning.",
+        "code": "EXPLAIN\nSELECT event_at, event_kind\nFROM order_events\nWHERE event_day >= '2025-03-01' AND event_day < '2025-04-01'\n  AND order_id = 8101;"
+      },
+      {
+        "title": "Budget tablets before scaling",
+        "summary": "More buckets increase both parallelism and overhead.",
+        "body": "Estimate base tablets by summing bucket counts across partitions. On shared-nothing clusters, account for each replica when planning disk and repair work. Extra rollups add storage too. The explicit lab bucket counts illustrate layout, not production sizing. Compare tablet sizes, scan parallelism, load fan-out and compaction backlog before fixing a count for future partitions."
+      }
+    ]
+  },
+  {
+    "id": "skew-and-indexes",
+    "title": "Skew, sort order and indexes",
+    "area": "Design",
+    "level": "Intermediate",
+    "intro": "A slow scan can come from an uneven share of work or from reading too much data on every worker. Diagnose the two separately.",
+    "cards": [
+      {
+        "title": "Find heavy keys first",
+        "summary": "Compare the largest key with a normal key.",
+        "body": "A single placeholder order_id for anonymous traffic sends those rows to the same bucket. More buckets cannot split that key. Inspect the distribution inside a busy partition and compare it with per-instance input rows. A hot store can also cause skew later in a store-based shuffle even when order-based storage is balanced.",
+        "code": "SELECT order_id, COUNT(*) AS events_per_order\nFROM order_events\nWHERE event_day >= '2025-03-01' AND event_day < '2025-04-01'\nGROUP BY order_id\nORDER BY events_per_order DESC, order_id\nLIMIT 20;"
+      },
+      {
+        "title": "Read the sort key from the left",
+        "summary": "A sparse prefix index follows physical order.",
+        "body": "Rows in each tablet are sorted and StarRocks builds a short prefix index over blocks. Filtering by day and store suits the event layout. Looking up event_id alone cannot depend on the same prefix because earlier columns vary. If investigations repeatedly search a different leading column, test an alternative layout on realistic data before duplicating storage."
+      },
+      {
+        "title": "Use ZoneMap to skip ranges",
+        "summary": "A block can be ruled out without reading every value.",
+        "body": "Built-in ZoneMap statistics include minimum, maximum and null information. A page containing only amounts below a threshold cannot satisfy a larger minimum. Scattered values can give almost every page a wide range, leaving little to skip. Check scan rows and bytes before and after a sort-key experiment with the same filters."
+      },
+      {
+        "title": "Choose an index by predicate",
+        "summary": "Measure skipped work against added write cost.",
+        "body": "A Bloom filter can reject blocks that definitely lack an equality or IN value, but a positive result still requires comparison. A bitmap index can combine row sets for selective conditions. A common status matching most rows may save little even if there are very few statuses. Benchmark realistic parameter values, ingestion rate and storage size before keeping either index."
+      }
+    ]
+  },
+  {
+    "id": "batch-loading",
+    "title": "Choose a load path",
+    "area": "Ingestion",
+    "level": "Beginner",
+    "intro": "Match the way files arrive to the way the pipeline records completion. A client with a local file, a remote archive and a continuous topic need different recovery procedures.",
+    "cards": [
+      {
+        "title": "INSERT for SQL-shaped input",
+        "summary": "Keep small tests and internal transformations in SQL.",
+        "body": "VALUES is convenient for a few records. For a table-to-table transformation, INSERT INTO with SELECT lets workers process the input without shipping every row through the client. Check the projection and destination order before writing. Run the SELECT alone to inspect row counts, nulls and ranges first.",
+        "code": "SELECT event_day, COUNT(*) AS input_rows,\n       MIN(event_at) AS first_event, MAX(event_at) AS last_event\nFROM order_events\nGROUP BY event_day\nORDER BY event_day;"
+      },
+      {
+        "title": "Stream Load for a pushed batch",
+        "summary": "A client sends a bounded payload over HTTP.",
+        "body": "The client issues a PUT with the database, table, format, column mapping and a stable label. When it starts at an FE, the client must handle redirection to the selected worker and be able to reach it. Parse the response body even after an HTTP success. Record the label, transaction ID, status and row counters together.",
+        "caution": "Only forward credentials to trusted cluster destinations. Keep authorization headers and rejected records out of ordinary logs."
+      },
+      {
+        "title": "Broker Load for remote files",
+        "summary": "Submission starts an asynchronous job.",
+        "body": "For a closed set of files in HDFS or supported object storage, define a load label, file paths, format, target mapping and storage access. Keep the file manifest immutable while the job runs. Poll the matching job until FINISHED or CANCELLED. On cancellation, inspect its error details before deciding whether the same input is safe to retry.",
+        "code": "SHOW LOAD FROM sr_order_lab\nWHERE LABEL = 'events_march_part_01';",
+        "caution": "The status query needs a corresponding job to show a row. It does not submit one."
+      },
+      {
+        "title": "Check the input contract",
+        "summary": "Separate malformed records from intentional exclusions.",
+        "body": "Pin the delimiter, escaping, character encoding, null representation and timestamp convention for each producer. For JSON, distinguish one object per line from a surrounding array. Test an invalid amount, an omitted key and an empty campaign in staging. Configure strict conversion and the allowed error ratio deliberately; a completed load can still exclude records."
+      }
+    ]
+  },
+  {
+    "id": "retry-safety",
+    "title": "Retries and reconciliation",
+    "area": "Ingestion",
+    "level": "Intermediate",
+    "intro": "Suppose a client loses its connection after sending a file. The database may have committed even though the client never received an answer.",
+    "cards": [
+      {
+        "title": "Give a batch one identity",
+        "summary": "Bind a database and label to an immutable manifest.",
+        "body": "Create the label before sending any bytes. Store the file list, source offsets or content fingerprint and intended destination beside it. Reuse that identity when resolving an uncertain outcome. A new random label can make the same payload look like a different load. The FE setting label_keep_max_second limits label retention, so keep an independent ledger for long replay windows."
+      },
+      {
+        "title": "Interpret Stream Load status",
+        "summary": "Publish Timeout is not an invitation to resend.",
+        "body": "Success indicates visible data. Publish Timeout means submission succeeded but visibility is delayed; wait and verify the transaction instead of resending. Label Already Exists means an earlier job owns the label. Inspect its state and confirm the payload matches. After a definitive failure, fix the cause and retry under the failed-load rules.",
+        "caution": "A transport timeout alone proves neither failure nor success. Stop automatic replay if both transaction history and the batch ledger are inconclusive."
+      },
+      {
+        "title": "Reconcile accepted rows",
+        "summary": "Atomicity applies to the qualified records.",
+        "body": "Compare NumberTotalRows, NumberLoadedRows, NumberFilteredRows and NumberUnselectedRows in the Stream Load result. Filtered rows can signal conversion failures; unselected rows failed the load predicate. Investigate both before advancing the source checkpoint. On an upsert target, loaded rows are not necessarily new keys, so a table row-count increase is a poor receipt."
+      },
+      {
+        "title": "Audit business duplicates separately",
+        "summary": "Different batches can contain the same event.",
+        "body": "A load label guards a particular submission. It cannot recognize an event copied into two different exports. Group the raw ledger by the promised unique event ID. Investigate whether repeated rows match exactly or disagree on amount or revision. Never collapse all rows by order_id: a payment and its refund are separate facts.",
+        "code": "SELECT event_id, COUNT(*) AS copies,\n       MIN(amount) AS low_amount, MAX(amount) AS high_amount\nFROM order_events\nGROUP BY event_id\nHAVING COUNT(*) > 1\nORDER BY copies DESC, event_id;"
+      }
+    ]
+  },
+  {
+    "id": "kafka-routine-load",
+    "title": "Consume Kafka with Routine Load",
+    "area": "Ingestion",
+    "level": "Intermediate",
+    "intro": "Routine Load manages long-running consumption as a sequence of smaller load transactions. Decide who owns each source partition and where consumption starts before creating the job.",
+    "cards": [
+      {
+        "title": "Define the starting position",
+        "summary": "Make the backfill boundary an explicit offset per partition.",
+        "body": "Configure the topic, trusted brokers, authentication, message format, column mapping and starting offsets. In CREATE ROUTINE LOAD, pair entries in kafka_partitions and kafka_offsets by position. Record where a historical export stops and the live stream begins in each partition. A wall-clock cut alone is ambiguous when partitions progress at different rates. Check that the selected offsets remain available under Kafka retention."
+      },
+      {
+        "title": "Understand exactly-once scope",
+        "summary": "Committed progress protects task retries.",
+        "body": "Routine Load coordinates Kafka progress with committed load transactions so a failed task can resume without applying a committed offset range twice in the job. Two messages containing the same business event still have different offsets. A newly created job starting earlier can also replay history. Audit event IDs independently of consumer progress."
+      },
+      {
+        "title": "Read job state and progress together",
+        "summary": "RUNNING does not prove that the pipeline is current.",
+        "body": "Inspect partition progress over time and compare it with broker end offsets. Check received rows, error rows and the age of the newest accepted event. If one partition stalls, compare its traffic, worker connectivity and message errors against its peers. Increasing desired concurrency cannot create more independent Kafka partitions.",
+        "code": "SHOW ALL ROUTINE LOAD FROM sr_order_lab;"
+      },
+      {
+        "title": "Recover a paused consumer",
+        "summary": "Read the pause reason before resuming.",
+        "body": "Check schema changes, credentials, rejected records and whether the next required offset still exists. Repair the mapping against a small sample. If retention removed a range, recover it from an archive and record the precise handoff before restarting consumption. Compare payment totals across the boundary instead of treating a falling lag graph as proof of completeness."
+      }
+    ]
+  },
+  {
+    "id": "change-data",
+    "title": "Apply changes in source order",
+    "area": "Ingestion",
+    "level": "Advanced",
+    "intro": "An order update feed must answer three questions: which key changes, which fields the message contains and which revision wins. Loading a batch successfully settles none of them by itself.",
+    "cards": [
+      {
+        "title": "Separate snapshots from patches",
+        "summary": "An omitted field is different from an explicit null.",
+        "body": "For a Primary Key table in 3.5, INSERT INTO without a column list performs a full upsert. Since 3.3.1, specifying a target column list selects partial-update behavior. Stream Load uses its own partial_update setting and column mapping. A patch for a missing key can create a row using defaults, so validate required data before accepting sparse changes."
+      },
+      {
+        "title": "Reject stale revisions",
+        "summary": "A merge condition compares incoming and stored values.",
+        "body": "For supported Primary Key loads, set merge_condition to a non-key revision column. An incoming revision greater than or equal to the stored value can replace it. The example deliberately supplies an older snapshot after revision 3. With the earlier sample state, order 8101 should remain refunded.",
+        "code": "INSERT INTO order_state PROPERTIES (\"merge_condition\" = \"revision\")\nVALUES (8101, 7, 2, 'paid', '2025-03-01 09:02:00');\nSELECT order_id, revision, order_status\nFROM order_state WHERE order_id = 8101;",
+        "caution": "Equal revisions can still overwrite one another. Require identical payloads at equal revision or resolve ties upstream. Only run this insert after loading the sample state."
+      },
+      {
+        "title": "Plan for source deletions",
+        "summary": "A late upsert can bring a removed key back.",
+        "body": "Load interfaces can map the special __op field to a row operation without adding it to the table schema. Conditional updates do not guard delete operations. For out-of-order feeds, consider a versioned inactive flag retained on the key and filtered from reports. Keep that marker long enough to outlast the replay window."
+      },
+      {
+        "title": "Validate the snapshot handoff",
+        "summary": "Compare revisions in history and current state.",
+        "body": "After both feeds cross the same watermark, find orders whose maximum observed event revision differs from the state table. A missing row may mean the snapshot skipped a key or a deletion was intentional. Matching revisions still do not guarantee identical content; sample statuses and store IDs as a second check.",
+        "code": "WITH latest AS (\n  SELECT order_id, MAX(revision) AS last_rev\n  FROM order_events GROUP BY order_id\n)\nSELECT l.order_id, l.last_rev, s.revision\nFROM latest l LEFT JOIN order_state s ON l.order_id = s.order_id\nWHERE s.order_id IS NULL OR s.revision <> l.last_rev;"
+      }
+    ]
+  },
+  {
+    "id": "payment-metrics",
+    "title": "Payment metrics and nulls",
+    "area": "Analytics",
+    "level": "Beginner",
+    "intro": "Start with a report whose result you can verify by following individual events. Decide how to treat missing information before aggregating it away.",
+    "cards": [
+      {
+        "title": "Calculate gross and net separately",
+        "summary": "Charge refunds to the day they occurred.",
+        "body": "Each branch contributes a signed amount to net cash. A placed event contributes zero. The sample should show gross payments of 55.00 on March 1 and net cash of minus 35.00 on March 2. Grouping by the original purchase day would answer a different question about customer cohorts.",
+        "code": "SELECT event_day,\n       SUM(CASE WHEN event_kind = 'paid' THEN amount ELSE 0 END) AS gross,\n       SUM(CASE WHEN event_kind = 'paid' THEN amount\n                WHEN event_kind = 'refunded' THEN -amount\n                ELSE 0 END) AS net_cash\nFROM order_events\nGROUP BY event_day ORDER BY event_day;"
+      },
+      {
+        "title": "Count missing attribution",
+        "summary": "COUNT(column) skips nulls, but COUNT(*) keeps the row.",
+        "body": "Among paid rows, subtract known campaign values from the number of payments to measure missing attribution. An empty string is still a non-null value. If the producer intends blanks to mean unknown, normalize them explicitly before counting. Counting distinct campaigns also excludes nulls and answers a different question.",
+        "code": "SELECT COUNT(*) AS payments,\n       COUNT(campaign) AS attributed,\n       COUNT(*) - COUNT(campaign) AS missing_campaign\nFROM order_events WHERE event_kind = 'paid';"
+      },
+      {
+        "title": "Filter unknowns explicitly",
+        "summary": "A comparison with NULL does not return true.",
+        "body": "A predicate excluding the spring campaign with ordinary inequality also removes payments with no campaign because their comparison is unknown. Add IS NULL when the business definition includes unattributed payments. Keep the parentheses so that the payment filter applies to both alternatives.",
+        "code": "SELECT event_id, amount FROM order_events\nWHERE event_kind = 'paid'\n  AND (campaign <> 'spring' OR campaign IS NULL);"
+      },
+      {
+        "title": "Distinguish a missing day from zero",
+        "summary": "A grouped query cannot emit an absent group.",
+        "body": "March 2 has a refund but no paid event. Filtering for payments before grouping removes the day entirely. Conditional aggregation keeps it because another event exists. To include a day with no events at all, start with a calendar table and left join daily totals. Use zero only after checking that the load completed for that date."
+      }
+    ]
+  },
+  {
+    "id": "joins-and-windows",
+    "title": "Joins and ordered analysis",
+    "area": "Analytics",
+    "level": "Intermediate",
+    "intro": "Join columns describe a relationship, not its cardinality. Verify how many rows a match can create before summing money or ranking changes.",
+    "cards": [
+      {
+        "title": "Join the correct version",
+        "summary": "Current status can explain a historical payment.",
+        "body": "The state table has at most one row per order. A left join keeps payment events even when state has not arrived. Payment 102 should now show refunded. That reflects the status at query time, not the status at payment time. For an as-of report, reconstruct the latest eligible change at the cutoff instead.",
+        "code": "SELECT e.event_id, e.amount, s.order_status\nFROM order_events e\nLEFT JOIN order_state s ON s.order_id = e.order_id\nWHERE e.event_kind = 'paid'\nORDER BY e.event_id;"
+      },
+      {
+        "title": "Avoid multiplying amounts",
+        "summary": "Reduce each side to the intended grain first.",
+        "body": "An order with several payments and several partial refunds produces every payment-refund combination in a raw self-join. Aggregate each event type by order before joining, or use one conditional aggregation. A DISTINCT on amount would silently discard separate legitimate payments of equal value.",
+        "code": "SELECT order_id,\n       SUM(CASE WHEN event_kind = 'paid' THEN amount ELSE 0 END) AS paid,\n       SUM(CASE WHEN event_kind = 'refunded' THEN amount ELSE 0 END) AS refunded\nFROM order_events\nGROUP BY order_id ORDER BY order_id;"
+      },
+      {
+        "title": "Reconstruct an end-of-day snapshot",
+        "summary": "Filter the time horizon before assigning row numbers.",
+        "body": "Restrict eligible changes first, then rank them by descending source revision within each order. The event ID breaks ties deterministically for inspection; it does not make conflicting revisions correct. Filtering the latest row after ranking the entire history would lose orders whose newest change happened after the cutoff.",
+        "code": "WITH ranked AS (\n  SELECT order_id, event_kind, revision,\n         ROW_NUMBER() OVER (\n           PARTITION BY order_id ORDER BY revision DESC, event_id DESC\n         ) AS rn\n  FROM order_events WHERE event_day < '2025-03-02'\n)\nSELECT order_id, event_kind, revision\nFROM ranked WHERE rn = 1 ORDER BY order_id;"
+      },
+      {
+        "title": "Choose a window frame",
+        "summary": "Accumulate rows in a deterministic sequence.",
+        "body": "A window retains the original events while computing a running balance. ROWS advances one ordered row at a time. Include event_id after the timestamp so simultaneous events have a reproducible order. A frame covering several preceding rows counts observations, not elapsed calendar days.",
+        "code": "SELECT store_id, event_at, event_id,\n       SUM(CASE WHEN event_kind = 'paid' THEN amount\n                WHEN event_kind = 'refunded' THEN -amount ELSE 0 END)\n       OVER (PARTITION BY store_id ORDER BY event_at, event_id\n             ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance\nFROM order_events\nORDER BY store_id, event_at, event_id;"
+      }
+    ]
+  },
+  {
+    "id": "materialized-views",
+    "title": "Materialized views and freshness",
+    "area": "Analytics",
+    "level": "Advanced",
+    "intro": "A stored result can replace repeated work. Decide whether it must change with the base load or can lag behind it, and test the query that readers actually issue.",
+    "cards": [
+      {
+        "title": "Build a synchronous rollup",
+        "summary": "Accelerate a repeated single-table aggregation.",
+        "body": "A synchronous materialized view is maintained with a single native Duplicate Key or Aggregate table. This rollup groups amounts by day, store and event kind so that payments and refunds remain separable. The initial build runs as a job. Wait for it to finish before investigating rewrite. Shared-data support for synchronous views starts in 3.4.",
+        "code": "CREATE MATERIALIZED VIEW event_amount_rollup AS\nSELECT event_day, store_id, event_kind, SUM(amount)\nFROM order_events\nGROUP BY event_day, store_id, event_kind;\nSHOW ALTER MATERIALIZED VIEW;"
+      },
+      {
+        "title": "Check automatic rewrite",
+        "summary": "Query the base table and inspect the chosen scan.",
+        "body": "The optimizer can use a compatible rollup without changing the report SQL. Look for its name in the scan details and compare input rows. A request for campaign attribution still needs detail absent from this rollup. An unused rollup consumes space and adds maintenance work with every load.",
+        "code": "EXPLAIN\nSELECT event_day, store_id, event_kind, SUM(amount)\nFROM order_events\nGROUP BY event_day, store_id, event_kind;"
+      },
+      {
+        "title": "Build an asynchronous snapshot",
+        "summary": "Separate the refresh schedule from the source writes.",
+        "body": "This view groups historical payments by the current order status at refresh time. A refund may move money between groups even if no payment changed. DEFERRED skips the initial build at creation; MANUAL leaves refresh to the operator. Run this example after both base tables are populated.",
+        "code": "CREATE MATERIALIZED VIEW paid_by_status\nDISTRIBUTED BY HASH(store_id) BUCKETS 4\nREFRESH DEFERRED MANUAL\nAS SELECT e.store_id, s.order_status, SUM(e.amount) AS gross\nFROM order_events e JOIN order_state s ON e.order_id = s.order_id\nWHERE e.event_kind = 'paid'\nGROUP BY e.store_id, s.order_status;"
+      },
+      {
+        "title": "Verify refresh and serving behavior",
+        "summary": "A direct view read and a rewritten query can differ.",
+        "body": "Wait for the manual refresh, check its state and compare the stored result with the defining query at a common cutoff. Direct reads return materialized data. Transparent rewrite depends on eligibility and freshness checks. For large histories consider partition-aligned refresh, but test changes to an unpartitioned join partner because they can affect many historical partitions.",
+        "code": "REFRESH MATERIALIZED VIEW paid_by_status WITH SYNC MODE;\nSHOW MATERIALIZED VIEWS FROM sr_order_lab;\nSELECT store_id, order_status, gross FROM paid_by_status\nORDER BY store_id, order_status;",
+        "caution": "WITH SYNC MODE waits for this refresh to finish. It does not convert the view to a synchronous rollup."
+      }
+    ]
+  },
+  {
+    "id": "lakehouse-catalogs",
+    "title": "Catalogs and lakehouse queries",
+    "area": "Analytics",
+    "level": "Intermediate",
+    "intro": "An external catalog gives SQL a way to resolve data managed elsewhere. It is separate from the storage architecture of native StarRocks tables.",
+    "cards": [
+      {
+        "title": "Resolve names before comparing data",
+        "summary": "Use catalog, database and table to identify a source.",
+        "body": "default_catalog owns the native lab tables. An external catalog such as an Iceberg catalog resolves tables through external metadata. Inspect visible catalogs under the report identity, then fully qualify both sides of any cross-catalog query so that a session change cannot redirect it.",
+        "code": "SHOW CATALOGS;\nSELECT COUNT(*) AS local_events\nFROM default_catalog.sr_order_lab.order_events;"
+      },
+      {
+        "title": "Distinguish metadata access from file access",
+        "summary": "Listing a table does not prove that workers can read it.",
+        "body": "Before querying a lake archive, verify access to the metastore or catalog service and to the underlying data files. Check network routes and storage permissions from the execution nodes. If discovery works but the scan fails, inspect the failing file path, storage identity and file format before changing SQL privileges."
+      },
+      {
+        "title": "Compare the same snapshot",
+        "summary": "Late arrivals can make two correct queries disagree.",
+        "body": "Record the Iceberg snapshot or export watermark used for the archive. Compare counts and payment totals for a closed day on both sides of that boundary. Inspect timestamp conversions, decimal scale and schema evolution. Cached metadata can delay discovery of a new external snapshot; data cache warmth affects latency and is a separate concern."
+      },
+      {
+        "title": "Decide what to materialize",
+        "summary": "Start with remote scans and measure the repeated cost.",
+        "body": "For a rare audit, query only the relevant columns and partitions in place. For a dashboard that repeatedly reads the same large files, compare a native serving table or an asynchronous materialized view on a supported connector. Include refresh compute, external read volume and tolerated staleness. Partition refresh and rewrite capabilities differ by connector and patch level."
+      }
+    ]
+  },
+  {
+    "id": "explain-and-statistics",
+    "title": "Plans, joins and statistics",
+    "area": "Performance",
+    "level": "Intermediate",
+    "intro": "Start with the plan for the exact slow query and its parameter values. Find the first place where the optimizer expects the wrong amount of work.",
+    "cards": [
+      {
+        "title": "Read EXPLAIN from the scans up",
+        "summary": "Follow input size through filters, exchanges and joins.",
+        "body": "EXPLAIN COSTS shows optimizer estimates without executing the report. At each scan, check selected partitions, tablets and predicates. Follow the estimated rows through the join into the final grouping. If the paid filter appears above a costly exchange, investigate whether a cast, expression or join condition prevented earlier filtering.",
+        "code": "EXPLAIN COSTS\nSELECT s.order_status, SUM(e.amount)\nFROM order_events e JOIN order_state s ON e.order_id = s.order_id\nWHERE e.event_kind = 'paid'\n  AND e.event_day >= '2025-03-01' AND e.event_day < '2025-04-01'\nGROUP BY s.order_status;"
+      },
+      {
+        "title": "Price the join after filtering",
+        "summary": "Compare the build size with available memory per worker.",
+        "body": "A broadcast join sends a copy of the build input to participating workers. It can be cheap for a small filtered dimension but expensive for a wide state table. A shuffle repartitions rows by the join key, trading replication for network traffic and possible hot keys. Project only required columns and compare actual build bytes and exchange volume before forcing a strategy."
+      },
+      {
+        "title": "Check colocation rather than assuming it",
+        "summary": "Identical hash expressions alone do not ensure local joins.",
+        "body": "For a shared-nothing colocate join, compatible tables in a stable colocation group have aligned bucketing and replica placement. The join must equate the distribution keys. The sample tables both hash order_id but do not declare a group. Check the join plan for redistribution. Colocation also constrains placement and can complicate balancing."
+      },
+      {
+        "title": "Repair a cardinality estimate",
+        "summary": "Refresh relevant statistics after a major data shift.",
+        "body": "The cost-based optimizer uses row counts and column statistics to estimate filtering and join order. Automatic collection can lag a backfill. Check collection status first. If estimates are stale, collect statistics on the important columns during a suitable window and compare plans after completion. For highly uneven values, investigate histograms instead of assuming a uniform distribution.",
+        "code": "SHOW ANALYZE STATUS;\nANALYZE TABLE order_events (event_day, event_kind, order_id)\nWITH ASYNC MODE;\nSHOW ANALYZE STATUS;",
+        "caution": "ANALYZE TABLE runs collection work and changes optimizer statistics. The later status query may show the job still running."
+      }
+    ]
+  },
+  {
+    "id": "runtime-profiles",
+    "title": "Profile a slow report",
+    "area": "Performance",
+    "level": "Advanced",
+    "intro": "Use runtime evidence to distinguish excess work from time spent waiting. A single elapsed-time number cannot separate queueing, I/O, computation and result transfer.",
+    "cards": [
+      {
+        "title": "Execute a bounded diagnostic",
+        "summary": "EXPLAIN ANALYZE actually runs the query.",
+        "body": "Use a representative but affordable time range. Compare observed rows against estimates at the first scan, join and aggregation. A large underestimate at the scan can explain a poor join choice later. Do not expect a four-row lab table to predict the production join strategy.",
+        "code": "EXPLAIN ANALYZE\nSELECT store_id, COUNT(*) AS payments, SUM(amount) AS gross\nFROM order_events\nWHERE event_day >= '2025-03-01' AND event_day < '2025-04-01'\n  AND event_kind = 'paid'\nGROUP BY store_id;"
+      },
+      {
+        "title": "Capture one query profile",
+        "summary": "Collect evidence in a dedicated session.",
+        "body": "In a fresh diagnostic session with profiling initially off, enable it for one representative statement. Save its query ID immediately and use SHOW PROFILELIST to locate the run. Review the matching profile on the serving FE. Keep the SQL, parameters and session settings with the profile so another run is comparable.",
+        "code": "SET enable_profile = true;\nSELECT store_id, SUM(amount)\nFROM order_events WHERE event_kind = 'paid' GROUP BY store_id;\nSELECT last_query_id();\nSET enable_profile = false;\nSHOW PROFILELIST;",
+        "caution": "Avoid leaving detailed profiling on globally. Treat profiles as sensitive because they may include query text and literals."
+      },
+      {
+        "title": "Locate the slowest pipeline",
+        "summary": "Parallel operator times overlap.",
+        "body": "Compare maximum and typical instance times instead of adding every operator duration. One instance with far more input rows suggests skew. Similar row counts with very different scan times point toward local disk pressure or remote reads. A sender waiting on an exchange may be blocked by a slow receiver; inspect both sides before blaming bandwidth."
+      },
+      {
+        "title": "Test one change under load",
+        "summary": "Track memory, spill and latency together.",
+        "body": "A large hash build or sort can dominate peak memory. Where spilling is enabled and supported, temporary disk writes can keep the query running at a latency cost. Reduce the input width or aggregate earlier when semantics allow. Compare result totals, scanned bytes, peak memory, spill volume and tail latency under the same concurrency and cache conditions."
+      }
+    ]
+  },
+  {
+    "id": "compaction-and-capacity",
+    "title": "Compaction and write pressure",
+    "area": "Operations",
+    "level": "Advanced",
+    "intro": "Frequent small commits can make reads slower even when the daily byte volume barely changes. Track how quickly new versions appear and how quickly background work consolidates them.",
+    "cards": [
+      {
+        "title": "Recognize a small-batch problem",
+        "summary": "A tiny commit can touch many tablets.",
+        "body": "A load that spans many dates and hash keys may create small files across many tablets. Readers have to visit more pieces until compaction merges them. Compare commits per minute, bytes per commit and partitions touched before and after a producer change. Increase batch size within the freshness budget and watch whether the backlog begins to drain."
+      },
+      {
+        "title": "Inspect shared-nothing BE work",
+        "summary": "Compare compaction candidates with running tasks.",
+        "body": "The BE compaction view exposes candidates and concurrent base and cumulative tasks. Sample it repeatedly alongside disk utilization, free space and load latency. A growing queue on one BE while peers remain idle suggests a local bottleneck or uneven placement. A single large candidate count does not prove that the system is falling behind.",
+        "code": "SELECT BE_ID, CANDIDATES_NUM, BASE_COMPACTION_CONCURRENCY,\n       CUMULATIVE_COMPACTION_CONCURRENCY\nFROM information_schema.be_compactions\nORDER BY CANDIDATES_NUM DESC;"
+      },
+      {
+        "title": "Inspect shared-data partition scores",
+        "summary": "Find persistent outliers rather than a single spike.",
+        "body": "In shared-data clusters, the FE schedules compaction for partitions and CNs run the tasks. A high maximum score relative to the median can identify a particularly busy tablet. Compare successive samples with the write rate, CN availability and remote storage latency. Use partition scores here rather than assuming BE-local scheduling rules.",
+        "code": "SELECT TABLE_NAME, PARTITION_NAME, AVG_CS, P50_CS, MAX_CS\nFROM information_schema.partitions_meta\nWHERE DB_NAME = 'sr_order_lab'\nORDER BY MAX_CS DESC LIMIT 10;"
+      },
+      {
+        "title": "Reserve headroom for recovery",
+        "summary": "Maintenance competes with foreground work.",
+        "body": "Compaction needs resources to read old files and write replacements. Replica repair on shared-nothing storage and cache warming on shared data can amplify I/O during recovery. If latency rises, slow optional backfills first and measure recovery. Increasing task concurrency on a saturated disk can make both reads and compaction slower."
+      }
+    ]
+  },
+  {
+    "id": "workload-and-access",
+    "title": "Workload isolation and access",
+    "area": "Operations",
+    "level": "Intermediate",
+    "intro": "A dashboard reader, a Kafka ingestion job and a historical backfill should not automatically share either privileges or a resource budget.",
+    "cards": [
+      {
+        "title": "Design roles around tasks",
+        "summary": "Separate report readers from load operators.",
+        "body": "With role-based access control (RBAC), grant a reporting role SELECT on the specific serving objects it needs. Keep write privileges with the producer and management privileges with operators. Inspect grants in a session using the real service identity and check which roles are active. A successful test as an administrator says little about the application.",
+        "code": "SHOW GRANTS;\nSELECT current_role();"
+      },
+      {
+        "title": "Check what a view exposes",
+        "summary": "Aggregation can still reveal sensitive information.",
+        "body": "Test access to the intended report and denial of direct access to restricted detail under the reporting identity. Check whether small groups reveal a single order. External catalogs add storage and metadata identities to the review. Include profile access, error samples, exports and backup repositories in the same access inventory."
+      },
+      {
+        "title": "Classify competing workloads",
+        "summary": "Route a backfill differently from interactive reads.",
+        "body": "Resource groups use classifiers such as user, role or query type to match work. Assign budgets for CPU and memory according to measured demand. Verify the matched group in a real query profile, especially when several classifiers overlap. Check support for the specific load method before assuming every importer follows an INSERT classifier.",
+        "code": "SHOW RESOURCE GROUPS;\nSHOW RESOURCE GROUPS ALL;"
+      },
+      {
+        "title": "Use queues to absorb bursts",
+        "summary": "Bound waiting as well as running work.",
+        "body": "When configured limits are reached, query queues can hold requests until resources are available. Measure admission delay separately from execution time. Set the client deadline to account for both and cap retries so that a timed-out dashboard does not immediately double the queue. Sustained growth calls for less work or more capacity, not just a longer wait."
+      }
+    ]
+  },
+  {
+    "id": "health-and-incidents",
+    "title": "Availability and incident response",
+    "area": "Operations",
+    "level": "Intermediate",
+    "intro": "Check whether the cluster can accept work, whether a particular job is advancing and whether the business data is correct. Those are independent health signals.",
+    "cards": [
+      {
+        "title": "Protect the FE voting majority",
+        "summary": "Observers serve reads but do not elect a leader.",
+        "body": "A common production layout uses three voting FEs across failure domains, one of them elected leader. A majority must remain available for elections. Observers add read capacity without adding votes. Inspect leader identity, membership, liveness and metadata replay progress. Do not restart an additional voter while quorum is already at risk.",
+        "code": "SHOW FRONTENDS;"
+      },
+      {
+        "title": "Separate worker loss from data loss",
+        "summary": "The storage model changes the recovery check.",
+        "body": "In shared-nothing mode, inspect affected tablet replicas, remaining disk capacity and repair progress after a BE outage. In shared-data mode, check surviving CN capacity and remote storage access. Replacing a CN may restore execution capacity while cache misses still elevate latency. In both cases test a representative read and verify ingestion progress before declaring recovery."
+      },
+      {
+        "title": "Alert on freshness and saturation",
+        "summary": "Pair infrastructure metrics with a business watermark.",
+        "body": "Collect FE and worker metrics with Prometheus and plot query latency, error rates, queue time, memory, disk and compaction trends. Compare the latest accepted source watermark with the expected delivery schedule. A recent event from one store does not prove every partition is current. Pair the SQL check with source-side counts and partition offsets.",
+        "code": "SELECT store_id, MAX(event_at) AS latest_event\nFROM order_events GROUP BY store_id ORDER BY store_id;"
+      },
+      {
+        "title": "Triage a slow or stale dashboard",
+        "summary": "Use one affected query and one known source event.",
+        "body": "Record the time, user, query ID and current workload. For a slow request, distinguish queueing from execution, then inspect the profile. For a missing payment, trace its source offset or label through load counters, the native table and the last view refresh. If the row exists but the report omits it, check time boundaries, join filters and cached results.",
+        "code": "SHOW PROCESSLIST;\nSHOW MATERIALIZED VIEWS FROM sr_order_lab;\nSELECT event_id, event_day, event_kind, amount\nFROM order_events WHERE order_id = 8101 ORDER BY revision;"
+      }
+    ]
+  },
+  {
+    "id": "recovery-and-upgrades",
+    "title": "Backup, restore and upgrades",
+    "area": "Operations",
+    "level": "Advanced",
+    "intro": "Plan for operator mistakes as well as hardware failure. A replica can faithfully reproduce the same unwanted change as the original.",
+    "cards": [
+      {
+        "title": "Define a recoverable point",
+        "summary": "Match the backup method to the deployment.",
+        "body": "On shared-nothing StarRocks 3.5, native BACKUP writes snapshots to a configured remote repository. Inventory the selected objects, dependent definitions and source offsets. Record completion outside the cluster. The status commands show the latest tasks for a database, not a durable history of every recovery point.",
+        "code": "SHOW BACKUP FROM sr_order_lab;\nSHOW RESTORE FROM sr_order_lab;",
+        "caution": "Shared-data clusters in 3.5 do not support native data BACKUP and RESTORE. Do not apply a shared-nothing recovery procedure there."
+      },
+      {
+        "title": "Protect shared-data dependencies",
+        "summary": "Durable objects alone are not a recovery procedure.",
+        "body": "Document how to recover consistent FE metadata, remote storage contents, storage configuration and access to encryption keys using a supported deployment-specific process. Keep an independent replay source where needed. Test loss of the compute fleet separately from accidental object removal or lost metadata. A warm cache cannot replace a missing persistent object."
+      },
+      {
+        "title": "Rehearse a restore in isolation",
+        "summary": "Measure data loss and time to resume service.",
+        "body": "Restore into a separate compatible environment. Check schema, partition coverage, payment totals, sample order revisions and permissions. Replay only changes after the recorded boundary, then verify the handoff and view refreshes. Compare the newest recovered event against the recovery point objective and elapsed restoration time against the recovery time objective."
+      },
+      {
+        "title": "Gate each rolling upgrade step",
+        "summary": "Check compatibility before replacing binaries.",
+        "body": "For a self-managed rolling upgrade, confirm the supported source-to-target path, required preparation and downgrade restrictions for the exact builds. Rehearse on restored data. Upgrade BEs or CNs first, then non-leader FEs, leaving the leader until last. Preserve voting quorum and worker capacity. Check node versions, representative queries, load progress and error rates at each stage.",
+        "caution": "Pause on unexpected metadata replay lag, replica loss or a sustained error increase. A binary rollback is not necessarily safe after a metadata change. Managed services may control the sequence."
+      }
+    ]
+  }
+]

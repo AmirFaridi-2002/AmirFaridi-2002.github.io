@@ -1,0 +1,51 @@
+---
+layout: default
+---
+<div class="note-page">
+  <p class="note-page__back"><a href="{{ '/notes/' | relative_url }}">← All notes</a></p>
+
+  <header class="note-page__header">
+    <p class="note-page__eyebrow">NOTES <span aria-hidden="true">/</span> {{ page.field | escape }}</p>
+    <h1 id="note-title">{{ page.title | escape }}</h1>
+    {% if page.description %}
+      <p class="note-page__description">{{ page.description | escape }}</p>
+    {% endif %}
+    <div class="note-page__metadata">
+      {% if page.status -%}
+        <span class="note-page__status">{{ page.status | capitalize | escape }}</span>
+      {%- endif %}
+      {% if page.tags.size > 0 %}
+        <ul class="note-page__tags" aria-label="Topics">
+          {% for tag in page.tags %}
+            <li>{{ tag | escape }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </header>
+
+  {% assign parts = site.notes | where: 'parent', page.series_id | sort: 'part' %}
+  {% if page.series_id and parts.size > 0 %}
+    <div class="note-series__intro note-page__body">{{ content }}</div>
+    <section class="note-series__parts" aria-labelledby="reading-path-title">
+      <p class="note-page__contents-label">Reading path</p>
+      <h2 id="reading-path-title">{{ parts.size }} parts</h2>
+      <ol class="note-series__list">
+        {% for part in parts %}
+          <li>
+            <a href="{{ part.url | relative_url }}">
+              <span class="note-series__number" aria-hidden="true">{{ forloop.index }}</span>
+              <span class="note-series__part-copy">
+                <strong>{{ part.title | escape }}</strong>
+                <span>{{ part.description | escape }}</span>
+              </span>
+              <span class="note-series__arrow" aria-hidden="true">↗</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+  {% else %}
+    <article class="note-page__body" aria-labelledby="note-title">{{ content }}</article>
+  {% endif %}
+</div>

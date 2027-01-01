@@ -1,0 +1,402 @@
+[
+  {
+    "id": "configuration",
+    "title": "Where does a setting take effect?",
+    "area": "Runtime",
+    "intro": "These examples use classic PySpark 3.5.2 with Scala 2.12 and a SparkSession named spark; tuning values are trials, not defaults.",
+    "cards": [
+      {
+        "title": "spark.jars.packages",
+        "summary": "Load the right connector before the driver starts.",
+        "scope": "Startup",
+        "body": "Put startup properties in spark-defaults.conf or pass each as --conf key=value to spark-submit. This package adds Iceberg 1.5.0 for Spark 3.5. Skip it if the runtime is already installed; duplicate versions can cause linkage errors.",
+        "lang": "Properties",
+        "code": "spark.app.name orders-lab\nspark.jars.packages org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.5.0"
+      },
+      {
+        "title": "SparkContext.getConf",
+        "summary": "Check which application settings reached Spark.",
+        "scope": "Inspect",
+        "body": "Inspect selected launch properties rather than dumping credentials into a notebook. A missing entry can mean Spark used a default. Check the Environment tab for explicit properties and the Executors tab for allocated resources.",
+        "lang": "Python",
+        "code": "conf = spark.sparkContext.getConf()\nfor key in (\"spark.executor.memory\", \"spark.executor.cores\", \"spark.plugins\"):\n    print(key, conf.get(key, \"not explicitly set\"))"
+      },
+      {
+        "title": "RuntimeConfig.get",
+        "summary": "Read the SQL value this session will use.",
+        "scope": "Inspect",
+        "body": "Use spark.conf for SQL defaults and overrides. Check isModifiable before changing a setting. A value visible here does not resize a running executor or prove that a plugin loaded.",
+        "lang": "Python",
+        "code": "key = \"spark.sql.shuffle.partitions\"\nprint(spark.version, spark.conf.get(key))\nprint(spark.conf.isModifiable(key))"
+      },
+      {
+        "title": "RuntimeConfig.set",
+        "summary": "Try a SQL change without affecting other notebook queries.",
+        "scope": "Session",
+        "body": "A new session shares the SparkContext and table cache but has separate SQL settings and local temporary views. Build and run the test through that session; an existing DataFrame still belongs to its original session.",
+        "lang": "Python",
+        "code": "trial = spark.newSession()\ntrial.conf.set(\"spark.sql.shuffle.partitions\", 80)\nprint(trial.conf.get(\"spark.sql.shuffle.partitions\"))"
+      }
+    ]
+  },
+  {
+    "id": "resource-budget",
+    "title": "Size the executor and driver",
+    "area": "Runtime",
+    "intro": "Distinguish a JVM heap error from a container kill or a driver overwhelmed by returned rows.",
+    "cards": [
+      {
+        "title": "spark.executor.cores",
+        "summary": "Too many tasks compete for the same heap.",
+        "scope": "Startup",
+        "body": "With one CPU per task and no other resource limits, this executor can run four tasks at once. Fewer slots leave more memory per active task but reduce concurrency. Compare task spill and garbage collection time before adding cores.",
+        "lang": "Properties",
+        "code": "spark.executor.cores 4\nspark.task.cpus 1\nspark.executor.memory 8g"
+      },
+      {
+        "title": "spark.executor.memoryOverhead",
+        "summary": "The container dies while JVM heap usage looks normal.",
+        "scope": "Startup",
+        "body": "On YARN and Kubernetes, budget for heap, overhead, enabled Spark off-heap memory and any explicit PySpark memory allocation. Without a separate PySpark limit, Python workers share overhead with other non-heap consumers. Check container termination reasons and peak resident memory.",
+        "lang": "Properties",
+        "code": "spark.executor.memory 8g\nspark.executor.memoryOverhead 2g"
+      },
+      {
+        "title": "spark.driver.maxResultSize",
+        "summary": "A collect action exceeds the driver result limit.",
+        "scope": "Startup",
+        "body": "This guard limits serialized task results per action. Deserialized Python objects can occupy much more space. Aggregate or bound the result before collecting; raising the limit may turn a controlled failure into driver exhaustion. Set client-mode heap with --driver-memory at launch.",
+        "lang": "Properties",
+        "code": "spark.driver.memory 4g\nspark.driver.maxResultSize 512m"
+      }
+    ]
+  },
+  {
+    "id": "file-scans",
+    "title": "Read less before tuning tasks",
+    "area": "Queries",
+    "intro": "Set orders_path to a Parquet dataset partitioned by order_day with order_id, customer_id and amount columns.",
+    "cards": [
+      {
+        "title": "DataFrameReader.parquet",
+        "summary": "Check whether a day filter skips directories.",
+        "scope": "Read",
+        "body": "Supply the dataset root as orders_path so Spark can discover partition columns. Inspect PartitionFilters for the date and ReadSchema for the projected fields. A pushed data filter alone does not establish directory pruning.",
+        "lang": "Python",
+        "code": "orders = spark.read.parquet(orders_path)\ndaily = orders.where(\"order_day = DATE '2025-01-01'\")\ndaily.select(\"customer_id\", \"amount\").explain(\"formatted\")"
+      },
+      {
+        "title": "spark.sql.files.maxPartitionBytes",
+        "summary": "Large file scans leave cores idle.",
+        "scope": "Session",
+        "body": "Lower the byte target before constructing a new file scan to get more tasks from splittable input. Check input bytes and duration per task. More tasks add scheduling cost and cannot divide an unsplittable stream. Iceberg plans its own splits.",
+        "lang": "Python",
+        "code": "spark.conf.set(\"spark.sql.files.maxPartitionBytes\", \"64m\")\nscan = spark.read.parquet(orders_path)\nprint(scan.rdd.getNumPartitions())"
+      },
+      {
+        "title": "spark.sql.files.openCostInBytes",
+        "summary": "Tiny files make equal-byte tasks run at different speeds.",
+        "scope": "Session",
+        "body": "Spark charges an estimated byte cost for opening a file when packing scan tasks. Increase it when opens are slow relative to streaming reads. This can pack fewer files per task but leaves the file count unchanged. Compare scan time at fixed input.",
+        "lang": "Python",
+        "code": "spark.conf.set(\"spark.sql.files.openCostInBytes\", \"8m\")\nscan = spark.read.parquet(orders_path)\nprint(scan.rdd.getNumPartitions())"
+      }
+    ]
+  },
+  {
+    "id": "query-plans",
+    "title": "Read a query plan in four passes",
+    "area": "Queries",
+    "intro": "The SQL examples use registered orders and customers relations joined by customer_id, with region on customers.",
+    "cards": [
+      {
+        "title": "EXPLAIN FORMATTED",
+        "summary": "Find the scan, exchange and join in a long plan.",
+        "scope": "Inspect",
+        "body": "Follow the physical outline from the leaves up, then match node numbers to their details. Check which columns cross each Exchange. A partial aggregate before a shuffle can reduce the rows sent across the network.",
+        "lang": "SQL",
+        "code": "EXPLAIN FORMATTED\nSELECT customer_id, sum(amount) AS spend\nFROM orders GROUP BY customer_id;"
+      },
+      {
+        "title": "EXPLAIN COST",
+        "summary": "A small dimension triggers a large shuffle.",
+        "scope": "Inspect",
+        "body": "Read sizeInBytes and rowCount where available on the optimized logical plan, especially after filters. Missing or stale estimates can change join selection. These are estimates, not measured shuffle bytes or elapsed time.",
+        "lang": "SQL",
+        "code": "EXPLAIN COST\nSELECT customer_id FROM customers\nWHERE region = 'West';"
+      },
+      {
+        "title": "EXPLAIN EXTENDED",
+        "summary": "A cast or filter appears in an unexpected place.",
+        "scope": "Inspect",
+        "body": "Compare the analyzed plan, where Spark resolves names and types, with the optimized plan, where it can move filters and prune columns. Check the physical scan separately to see what the source accepted.",
+        "lang": "SQL",
+        "code": "EXPLAIN EXTENDED\nSELECT order_id FROM orders\nWHERE order_day = DATE '2025-01-01';"
+      },
+      {
+        "title": "DataFrame.explain",
+        "summary": "The executed join differs from the initial plan.",
+        "scope": "Inspect",
+        "body": "Run the same bounded-result DataFrame, then inspect it again. In the Spark UI SQL tab, open that execution and compare the final adaptive plan with the initial one. Follow its jobs to stage task distributions for spill, shuffle read and long outliers.",
+        "lang": "Python",
+        "code": "q = spark.sql(\"SELECT sum(amount) AS revenue FROM orders\")\nq.explain(\"formatted\")\nprint(q.collect())\nq.explain(\"formatted\")"
+      }
+    ]
+  },
+  {
+    "id": "join-strategy",
+    "title": "Choose a join from evidence",
+    "area": "Optimization",
+    "intro": "Use catalog statistics for the initial plan and actual build-side size to decide whether broadcasting is safe.",
+    "cards": [
+      {
+        "title": "ANALYZE TABLE",
+        "summary": "Refresh estimates after a bulk load.",
+        "scope": "Table",
+        "body": "For a Spark catalog Parquet table, NOSCAN updates size without reading rows. Collect column statistics for join keys and selective filters when a scan is worth the cost. Inspect distinct counts and nulls; do not assume the same command works for every V2 catalog.",
+        "lang": "SQL",
+        "code": "ANALYZE TABLE customers COMPUTE STATISTICS NOSCAN;\nANALYZE TABLE customers COMPUTE STATISTICS FOR COLUMNS customer_id, region;\nDESCRIBE EXTENDED customers customer_id;"
+      },
+      {
+        "title": "spark.sql.cbo.enabled",
+        "summary": "A chain of joins builds a huge intermediate result.",
+        "scope": "Session",
+        "body": "Enable cost-based optimization and join reordering together for a trial with fresh row counts on all participating tables. Compare EXPLAIN COST and actual intermediate rows. Planning costs can rise and stale statistics can favor the wrong order.",
+        "lang": "SQL",
+        "code": "SET spark.sql.cbo.enabled=true;\nSET spark.sql.cbo.joinReorder.enabled=true;"
+      },
+      {
+        "title": "spark.sql.autoBroadcastJoinThreshold",
+        "summary": "Avoid shuffling both sides of a small dimension join.",
+        "scope": "Session",
+        "body": "Spark compares the estimated build side with this size limit for eligible joins. The hashed relation can be larger than its input and must fit on every executor. Inspect BroadcastExchange size and time. AQE can use a separate runtime threshold.",
+        "lang": "SQL",
+        "code": "SET spark.sql.autoBroadcastJoinThreshold=16m;\nEXPLAIN FORMATTED\nSELECT o.order_id, c.region FROM orders o\nJOIN customers c ON o.customer_id = c.customer_id;"
+      },
+      {
+        "title": "pyspark.sql.functions.broadcast",
+        "summary": "Test a known-small build side despite poor estimates.",
+        "scope": "Read",
+        "body": "Filter and project first. The hint can override the automatic size threshold, but Spark still needs a compatible join type. Check for BroadcastHashJoin on this equality join and remove the hint if the dimension can grow without a bound.",
+        "lang": "Python",
+        "code": "from pyspark.sql import functions as F\nwest = spark.table(\"customers\").where(\"region = 'West'\").select(\"customer_id\")\nq = spark.table(\"orders\").join(F.broadcast(west), \"customer_id\", \"left_semi\")\nq.explain(\"formatted\")"
+      }
+    ]
+  },
+  {
+    "id": "adaptive-execution",
+    "title": "Tune shuffle work after the map stage",
+    "area": "Optimization",
+    "intro": "Adaptive query execution uses stage statistics to revise the remaining physical plan while a batch query runs.",
+    "cards": [
+      {
+        "title": "spark.sql.shuffle.partitions",
+        "summary": "Every reducer spills, not just one outlier.",
+        "scope": "Session",
+        "body": "Start with enough partitions for the measured shuffle volume and available slots. AQE can combine small partitions more readily than it can fix uniformly oversized ones. An explicit adaptive coalescing initialPartitionNum can override this starting count.",
+        "lang": "SQL",
+        "code": "SET spark.sql.adaptive.enabled=true;\nSET spark.sql.shuffle.partitions=400;"
+      },
+      {
+        "title": "spark.sql.adaptive.coalescePartitions.enabled",
+        "summary": "Hundreds of reducers finish almost immediately.",
+        "scope": "Session",
+        "body": "Allow Spark to merge adjacent small shuffle partitions. Set parallelismFirst to false to favor the advisory byte size over preserving parallelism. Check the final AQEShuffleRead and task count; too few tasks can leave executors idle.",
+        "lang": "SQL",
+        "code": "SET spark.sql.adaptive.enabled=true;\nSET spark.sql.adaptive.coalescePartitions.enabled=true;\nSET spark.sql.adaptive.coalescePartitions.parallelismFirst=false;\nSET spark.sql.adaptive.advisoryPartitionSizeInBytes=64m;"
+      },
+      {
+        "title": "spark.sql.adaptive.skewJoin.enabled",
+        "summary": "One join task runs long after its peers.",
+        "scope": "Session",
+        "body": "For an eligible shuffled join, a partition must exceed both the byte threshold and the factor times the median partition size. Spark can split the work and replicate matching input. Check skewed reads and extra traffic; this does not split a hot aggregation group.",
+        "lang": "SQL",
+        "code": "SET spark.sql.adaptive.enabled=true;\nSET spark.sql.adaptive.skewJoin.enabled=true;\nSET spark.sql.adaptive.skewJoin.skewedPartitionFactor=5;\nSET spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes=256m;"
+      },
+      {
+        "title": "spark.sql.adaptive.autoBroadcastJoinThreshold",
+        "summary": "A filter shrinks one side only at runtime.",
+        "scope": "Session",
+        "body": "AQE can switch a planned sort-merge join to a broadcast hash join using materialized stage sizes. This may save sorting but cannot undo completed shuffle writes. Compare the initial and final joins before crediting a speedup to the threshold.",
+        "lang": "SQL",
+        "code": "SET spark.sql.adaptive.enabled=true;\nSET spark.sql.adaptive.autoBroadcastJoinThreshold=16m;"
+      }
+    ]
+  },
+  {
+    "id": "python-boundaries",
+    "title": "Keep large results out of Python",
+    "area": "Optimization",
+    "intro": "Separate executor-side Python work from data transfers to the driver before changing Arrow settings.",
+    "cards": [
+      {
+        "title": "DataFrame.selectExpr",
+        "summary": "A Python UDF dominates an otherwise simple projection.",
+        "scope": "Read",
+        "body": "Use built-in expressions when they preserve the same null, rounding and type semantics. Spark can plan these without crossing into Python for each batch. Inspect the plan for remaining BatchEvalPython or ArrowEvalPython operators.",
+        "lang": "Python",
+        "code": "q = spark.table(\"orders\").selectExpr(\"order_id\", \"round(amount, 2) AS total\")\nq.explain(\"formatted\")"
+      },
+      {
+        "title": "spark.sql.execution.arrow.pyspark.enabled",
+        "summary": "Speed up a small conversion to pandas.",
+        "scope": "Session",
+        "body": "Install compatible pandas and PyArrow packages where needed. Arrow changes the transfer format, not the driver memory limit. Bound both rows and columns. Disable conversion fallback in a test session to expose errors before computation starts.",
+        "lang": "Python",
+        "code": "trial = spark.newSession()\ntrial.conf.set(\"spark.sql.execution.arrow.pyspark.enabled\", True)\ntrial.conf.set(\"spark.sql.execution.arrow.pyspark.fallback.enabled\", False)\npdf = trial.table(\"orders\").select(\"order_id\", \"amount\").limit(1000).toPandas()"
+      },
+      {
+        "title": "spark.sql.execution.arrow.maxRecordsPerBatch",
+        "summary": "Wide Arrow batches cause memory spikes.",
+        "scope": "Session",
+        "body": "Reduce the row cap for ordinary Arrow batches and compare worker memory against conversion overhead. A row limit is not a byte limit. Grouped applyInPandas loads a whole group, so inspect the largest keys separately.",
+        "lang": "Python",
+        "code": "spark.conf.set(\"spark.sql.execution.arrow.maxRecordsPerBatch\", 2048)\nsizes = spark.table(\"orders\").groupBy(\"customer_id\").count()\nsizes.orderBy(sizes[\"count\"].desc()).show(5)"
+      }
+    ]
+  },
+  {
+    "id": "iceberg-reads",
+    "title": "Resolve an Iceberg table and snapshot",
+    "area": "Iceberg",
+    "intro": "Use Iceberg 1.5.0 with an isolated lake.lab namespace and a disposable orders table partitioned by order_day.",
+    "cards": [
+      {
+        "title": "spark.sql.catalog.lake",
+        "summary": "A three-part table name fails to resolve.",
+        "scope": "Startup",
+        "body": "Set these properties at launch so new sessions, including the Velox comparison sessions, can resolve lake. A catalog configured only with spark.conf.set before first use is local to that session. Replace the example URI with a shared warehouse on a filesystem supporting atomic rename. SHOW NAMESPACES IN lake checks resolution, not write access.",
+        "lang": "Properties",
+        "code": "spark.sql.catalog.lake org.apache.iceberg.spark.SparkCatalog\nspark.sql.catalog.lake.type hadoop\nspark.sql.catalog.lake.warehouse hdfs://namenode:8020/lab/warehouse"
+      },
+      {
+        "title": "spark.sql.extensions",
+        "summary": "Iceberg procedure syntax fails at parse time.",
+        "scope": "Startup",
+        "body": "Load the extension before creating the first session for Iceberg SQL features such as CALL. Preserve any other required extensions in the comma-separated list. Catalog registration is separate; a working SELECT alone does not verify the extension.",
+        "lang": "Properties",
+        "code": "# spark-defaults.conf\nspark.sql.extensions org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions"
+      },
+      {
+        "title": "snapshot-id",
+        "summary": "Reproduce a result after new data arrives.",
+        "scope": "Read",
+        "body": "Pick a retained snapshot ID from the history of this table and reuse it across runs. This example freezes the latest history entry of a nonempty lab table. Save the ID rather than looking it up again during a benchmark; expiration may remove it.",
+        "lang": "Python",
+        "code": "table = \"lake.lab.orders\"\nhistory = spark.table(table + \".history\")\nsid = history.orderBy(history.made_current_at.desc()).first().snapshot_id\nfrozen = spark.read.format(\"iceberg\").option(\"snapshot-id\", str(sid)).load(table)\nprint(sid)"
+      },
+      {
+        "title": "read.split.target-size",
+        "summary": "Change Iceberg scan parallelism for one read.",
+        "scope": "Read",
+        "body": "Use split-size in bytes to override the table target for this scan. Smaller splits can help slow readers but increase task overhead. Compare scan tasks and input bytes on the same snapshot. Neither setting rewrites the underlying files.",
+        "lang": "Python",
+        "code": "scan = (spark.read.format(\"iceberg\")\n        .option(\"snapshot-id\", str(sid))\n        .option(\"split-size\", \"67108864\")\n        .load(\"lake.lab.orders\"))\nprint(scan.rdd.getNumPartitions())"
+      }
+    ]
+  },
+  {
+    "id": "iceberg-writes",
+    "title": "Trace a write from shuffle to files",
+    "area": "Iceberg",
+    "intro": "A Spark task can write several files, but an Iceberg data file cannot span tasks or table partitions.",
+    "cards": [
+      {
+        "title": "DataFrameWriterV2.append",
+        "summary": "Add a batch without replacing existing partitions.",
+        "scope": "Write",
+        "body": "Use a schema-compatible DataFrame named batch and an existing table. V2 maps columns by name. Replaying a successful append can duplicate rows. Recent snapshots help investigate an uncertain commit, but another writer may have appended too. Reconcile your batch ID or source offsets before retrying.",
+        "lang": "Python",
+        "code": "batch.writeTo(\"lake.lab.orders\").append()\nspark.sql(\"\"\"SELECT committed_at, snapshot_id, operation\n             FROM lake.lab.orders.snapshots\n             ORDER BY committed_at DESC LIMIT 3\"\"\").show()"
+      },
+      {
+        "title": "write.distribution-mode",
+        "summary": "Many writers produce a few rows each for every day.",
+        "scope": "Table",
+        "body": "Hash distribution asks Spark to cluster incoming rows by Iceberg partition values. This costs a shuffle but reduces scattered writes. A very busy day can still concentrate work. Inspect the write Exchange and task durations before changing the layout.",
+        "lang": "SQL",
+        "code": "ALTER TABLE lake.lab.orders SET TBLPROPERTIES (\n  'write.distribution-mode' = 'hash'\n);"
+      },
+      {
+        "title": "write.target-file-size-bytes",
+        "summary": "Data files stay small despite a large target.",
+        "scope": "Table",
+        "body": "This is a rolling target for future files, not a minimum or a compaction request. A writer that runs out of rows for one partition closes a smaller file. Compare compressed file sizes with task input before increasing the target.",
+        "lang": "SQL",
+        "code": "ALTER TABLE lake.lab.orders SET TBLPROPERTIES (\n  'write.target-file-size-bytes' = '268435456'\n);"
+      },
+      {
+        "title": "advisory-partition-size",
+        "summary": "Tune the write shuffle separately from file rolling.",
+        "scope": "Write",
+        "body": "For a fresh batch named next_batch, let Iceberg request an AQE shuffle size instead of relying on spark.sql.adaptive.advisoryPartitionSizeInBytes alone. This byte option overrides Iceberg’s session and table advice for one append. Shuffle bytes and compressed output differ. Try a larger advisory size only if tasks have memory headroom; compare spill and file sizes.",
+        "lang": "Python",
+        "code": "(next_batch.writeTo(\"lake.lab.orders\")\n .option(\"advisory-partition-size\", \"536870912\")\n .append())"
+      },
+      {
+        "title": "files",
+        "summary": "Find partitions dominated by small data files.",
+        "scope": "Inspect",
+        "body": "Query the current snapshot’s files metadata table. Filter content to zero to exclude delete files. Compare file counts and median bytes by partition; a consistently tiny daily volume may never fill the target, even with one writer.",
+        "lang": "SQL",
+        "code": "SELECT partition, count(*) AS data_files,\n       percentile_approx(file_size_in_bytes, 0.5) AS median_bytes\nFROM lake.lab.orders.files\nWHERE content = 0\nGROUP BY partition ORDER BY data_files DESC LIMIT 20;"
+      }
+    ]
+  },
+  {
+    "id": "velox-runtime",
+    "title": "Start the Velox backend through Gluten",
+    "area": "Velox",
+    "intro": "Apache Gluten 1.4.0 pairs Spark 3.5.2 and Scala 2.12 with the Velox revision gluten-1.4.0-v1.",
+    "cards": [
+      {
+        "title": "spark.plugins",
+        "summary": "Load the native backend on both sides of the cluster.",
+        "scope": "Startup",
+        "body": "Use a matching Linux and CPU build of the Gluten Velox bundle on both driver and executors. Include the Iceberg build profile for native Iceberg scans. Apply these settings together with the off-heap budget before launch and check executor startup logs for library errors.",
+        "lang": "Properties",
+        "code": "# Matching bundle already on both classpaths\nspark.plugins org.apache.gluten.GlutenPlugin\nspark.shuffle.manager org.apache.spark.shuffle.sort.ColumnarShuffleManager"
+      },
+      {
+        "title": "spark.memory.offHeap.size",
+        "summary": "Native execution spills or exhausts container memory.",
+        "scope": "Startup",
+        "body": "Gluten uses this budget for native work. Explicitly enable Spark off-heap accounting and fit the allocation alongside heap, overhead and Python memory. A larger budget can reduce spills but fit fewer executors per node. Track peak resident memory, not just JVM heap.",
+        "lang": "Properties",
+        "code": "spark.memory.offHeap.enabled true\nspark.memory.offHeap.size 4g\nspark.executor.memoryOverhead 2g"
+      }
+    ]
+  },
+  {
+    "id": "velox-diagnostics",
+    "title": "Prove which operators ran natively",
+    "area": "Velox",
+    "intro": "Use a fixed input and compare completed executions before attributing a speedup or slowdown to Velox.",
+    "cards": [
+      {
+        "title": "EXPLAIN",
+        "summary": "Locate native sections and row conversions.",
+        "scope": "Inspect",
+        "body": "Look for Transformer nodes such as ProjectExecTransformer. VeloxColumnarToRowExec at the output can simply return rows to Spark. Repeated conversions around an ordinary Spark operator deserve investigation. Check the final SQL UI plan too, since AQE can replace the initial plan.",
+        "lang": "SQL",
+        "code": "EXPLAIN\nSELECT customer_id, sum(amount) AS spend\nFROM lake.lab.orders GROUP BY customer_id;"
+      },
+      {
+        "title": "spark.sql.adaptive.enabled",
+        "summary": "Find the reason for unexpected fallback.",
+        "scope": "Session",
+        "body": "For a diagnostic plan only, disable AQE in a separate session to trigger Gluten validation during explain. Search driver logs for native validation failed and isolate the expression or type. Check ANSI mode: this release falls back when it is enabled. Keep required SQL semantics intact.",
+        "lang": "Python",
+        "code": "probe = spark.newSession()\nprobe.conf.set(\"spark.sql.adaptive.enabled\", False)\nprint(probe.conf.get(\"spark.sql.ansi.enabled\"))\nprobe.sql(\"SELECT sum(amount) FROM lake.lab.orders\").explain()"
+      },
+      {
+        "title": "spark.gluten.enabled",
+        "summary": "Separate native execution time from startup and cache effects.",
+        "scope": "Session",
+        "body": "For a quick comparison inside a Gluten application, rebuild the query on the same frozen snapshot for each mode. Reuse sid from the snapshot example. Verify results first, discard warm-ups and compare repeated times, plans and spill. This switch leaves the shuffle manager installed. Confirm against a fresh application without Gluten or its shuffle manager at equal resources.",
+        "lang": "Python",
+        "code": "from time import perf_counter\ntrial = spark.newSession()\nfor enabled in (False, True, True, False, False, True):\n    trial.conf.set(\"spark.gluten.enabled\", enabled)\n    src = trial.read.format(\"iceberg\").option(\"snapshot-id\", str(sid)).load(\"lake.lab.orders\")\n    q = src.selectExpr(\"sum(amount) AS total\", \"max(amount) AS peak\")\n    start = perf_counter()\n    result = q.collect()\n    print(enabled, perf_counter() - start, result)\n    q.explain(\"formatted\")"
+      }
+    ]
+  }
+]

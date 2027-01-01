@@ -1,0 +1,11 @@
+{% assign statement_kind = include.kind | downcase %}
+<section class="note-statement note-statement--{{ statement_kind | escape }}" aria-label="{{ include.kind | escape }}: {{ include.title | escape }}">
+  <header class="note-statement__header">
+    <span class="note-statement__kind">{{ include.kind | escape }}</span>
+    {% if include.number -%}
+      <span class="note-statement__number">{{ include.number | escape }}</span>
+    {%- endif %}
+    <strong class="note-statement__title">{{ include.title | escape }}</strong>
+  </header>
+  <div class="note-statement__body">{{ include.content | markdownify }}</div>
+</section>

@@ -1,0 +1,6 @@
+<div class="codewrap">
+  {% comment %}Keep whitespace intact through production HTML minification, including multiline commands.{% endcomment %}
+  <button class="copy" aria-label="Copy commands">Copy</button>
+  <pre hidden class="commands-only">{{ include.example.copy | escape }}</pre>
+  <pre><samp>{{ include.example.example }}</samp></pre>
+</div>

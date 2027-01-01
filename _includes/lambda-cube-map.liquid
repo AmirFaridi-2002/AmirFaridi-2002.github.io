@@ -1,0 +1,131 @@
+<figure class="note-cube" aria-labelledby="note-cube-title">
+  <figcaption class="note-cube__caption">
+    <span class="note-cube__eyebrow">A MAP OF THE TYPE SYSTEMS</span>
+    <span class="note-cube__title" id="note-cube-title">The λ-cube</span>
+    {% case include.current_part %}
+      {% when 1 %}
+        <span class="note-cube__context">This untyped prologue precedes the cube. Its eight vertices are typed systems.</span>
+      {% when 7 %}
+        <span class="note-cube__context">Propositions as types is a reading of typed systems, not a ninth vertex.</span>
+      {% else %}
+        <span class="note-cube__context">The highlighted vertex locates this part. Linked vertices open their notes.</span>
+    {% endcase %}
+  </figcaption>
+
+  <div class="note-cube__diagram" role="group" aria-label="Eight vertices of the lambda cube; three colored directions add independent product rules">
+    <svg class="note-cube__edges note-cube__edges--wide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <g class="note-cube__edge--polymorphism">
+        <path d="M 12 78 L 50 78 M 12 35 L 50 35 M 31 57 L 69 57 M 31 14 L 69 14" />
+      </g>
+      <g class="note-cube__edge--dependent">
+        <path d="M 12 78 L 12 35 M 50 78 L 50 35 M 31 57 L 31 14 M 69 57 L 69 14" />
+      </g>
+      <g class="note-cube__edge--operators">
+        <path d="M 12 78 L 31 57 M 50 78 L 69 57 M 12 35 L 31 14 M 50 35 L 69 14" />
+      </g>
+    </svg>
+    <svg class="note-cube__edges note-cube__edges--narrow" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <g class="note-cube__edge--polymorphism">
+        <path d="M 14 81 L 55 81 M 14 42 L 55 42 M 35 62 L 76 62 M 35 23 L 76 23" />
+      </g>
+      <g class="note-cube__edge--dependent">
+        <path d="M 14 81 L 14 42 M 55 81 L 55 42 M 35 62 L 35 23 M 76 62 L 76 23" />
+      </g>
+      <g class="note-cube__edge--operators">
+        <path d="M 14 81 L 35 62 M 55 81 L 76 62 M 14 42 L 35 23 M 55 42 L 76 23" />
+      </g>
+    </svg>
+
+    <a
+      class="note-cube__node{% if include.current_part == 2 %} is-current{% endif %}"
+      data-vertex="arrow"
+      style="--cube-x: 12%; --cube-y: 78%; --cube-phone-x: 14%; --cube-phone-y: 81%"
+      href="{{ '/notes/lambda-cube/simply-typed-lambda-calculus/' | relative_url }}"
+      aria-label="Simply typed lambda calculus, lambda arrow, base vertex{% if include.current_part == 2 %}, current part{% endif %}"
+      {% if include.current_part == 2 %}
+        aria-current="page"
+      {% endif %}
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λ→</span>
+    </a>
+    <a
+      class="note-cube__node{% if include.current_part == 3 %} is-current{% endif %}"
+      data-vertex="two"
+      style="--cube-x: 50%; --cube-y: 78%; --cube-phone-x: 55%; --cube-phone-y: 81%"
+      href="{{ '/notes/lambda-cube/lambda-two/' | relative_url }}"
+      aria-label="Lambda two, System F, adds term polymorphism{% if include.current_part == 3 %}, current part{% endif %}"
+      {% if include.current_part == 3 %}
+        aria-current="page"
+      {% endif %}
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λ2</span>
+    </a>
+    <a
+      class="note-cube__node{% if include.current_part == 5 %} is-current{% endif %}"
+      data-vertex="p"
+      style="--cube-x: 12%; --cube-y: 35%; --cube-phone-x: 14%; --cube-phone-y: 42%"
+      href="{{ '/notes/lambda-cube/lambda-p/' | relative_url }}"
+      aria-label="Lambda P, adds types depending on terms{% if include.current_part == 5 %}, current part{% endif %}"
+      {% if include.current_part == 5 %}
+        aria-current="page"
+      {% endif %}
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λP</span>
+    </a>
+    <a
+      class="note-cube__node{% if include.current_part == 4 %} is-current{% endif %}"
+      data-vertex="weak-omega"
+      style="--cube-x: 31%; --cube-y: 57%; --cube-phone-x: 35%; --cube-phone-y: 62%"
+      href="{{ '/notes/lambda-cube/lambda-weak-omega/' | relative_url }}"
+      aria-label="Lambda weak omega, adds types depending on types{% if include.current_part == 4 %}, current part{% endif %}"
+      {% if include.current_part == 4 %}
+        aria-current="page"
+      {% endif %}
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λω̲</span>
+    </a>
+    <span
+      class="note-cube__node note-cube__node--unlinked"
+      data-vertex="p-two"
+      style="--cube-x: 50%; --cube-y: 35%; --cube-phone-x: 55%; --cube-phone-y: 42%"
+      aria-label="Lambda P two; term polymorphism and dependent types; no dedicated note"
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λP2</span>
+    </span>
+    <span
+      class="note-cube__node note-cube__node--unlinked"
+      data-vertex="full-omega"
+      style="--cube-x: 69%; --cube-y: 57%; --cube-phone-x: 76%; --cube-phone-y: 62%"
+      aria-label="Lambda omega, F omega; term polymorphism and type operators; no dedicated note"
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λω</span>
+    </span>
+    <span
+      class="note-cube__node note-cube__node--unlinked"
+      data-vertex="p-weak-omega"
+      style="--cube-x: 31%; --cube-y: 14%; --cube-phone-x: 35%; --cube-phone-y: 23%"
+      aria-label="Lambda P weak omega; dependent types and type operators; no dedicated note"
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λPω̲</span>
+    </span>
+    <a
+      class="note-cube__node{% if include.current_part == 6 %} is-current{% endif %}"
+      data-vertex="c"
+      style="--cube-x: 69%; --cube-y: 14%; --cube-phone-x: 76%; --cube-phone-y: 23%"
+      href="{{ '/notes/lambda-cube/lambda-c/' | relative_url }}"
+      aria-label="Lambda C, Calculus of Constructions, all three directions{% if include.current_part == 6 %}, current part{% endif %}"
+      {% if include.current_part == 6 %}
+        aria-current="page"
+      {% endif %}
+    >
+      <span class="note-cube__point" aria-hidden="true"></span><span class="note-cube__name">λC</span>
+    </a>
+    <p class="note-cube__axes-label">EACH EDGE ADDS ONE RULE</p>
+  </div>
+  <div class="note-cube__legend" aria-label="Cube directions">
+    <span class="note-cube__legend-item note-cube__legend-item--polymorphism"><strong>(□, ⋆)</strong> terms depend on types</span>
+    <span class="note-cube__legend-item note-cube__legend-item--dependent"><strong>(⋆, □)</strong> types depend on terms</span>
+    <span class="note-cube__legend-item note-cube__legend-item--operators"><strong>(□, □)</strong> types depend on types</span>
+  </div>
+  <p class="note-cube__footnote">Every vertex also has (⋆, ⋆): terms depend on terms. Unlinked vertices have no dedicated part in this series.</p>
+</figure>

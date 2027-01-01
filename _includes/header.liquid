@@ -124,12 +124,13 @@
             {% endif %}
           {% endfor %}
           <li class="nav-item nav-item--palette">
-            <label for="site-palette-select">Palette</label>
-            <select id="site-palette-select" name="site-palette" aria-label="Color palette">
-              {% for palette in site.data.palettes %}
-                <option value="{{ palette.id }}">{{ palette.label }}</option>
-              {% endfor %}
-            </select>
+            <span class="palette-select">
+              <select id="site-palette-select" name="site-palette" aria-label="Color palette">
+                {% for palette in site.data.palettes %}
+                  <option value="{{ palette.id }}">{{ palette.label }}</option>
+                {% endfor %}
+              </select>
+            </span>
           </li>
           {% if site.search_enabled %}
             <!-- Search -->

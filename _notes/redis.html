@@ -1,0 +1,160 @@
+---
+layout: note
+reference: redis
+title: Redis
+permalink: /notes/redis/
+field: databases
+tags:
+  - Redis
+  - key-value stores
+  - data structures
+  - caching
+  - transactions
+  - streams
+description: "Search 230 Redis commands across 17 categories, compare related commands, and explore practical recipes with copyable examples."
+search_aliases:
+  - redis-cli
+  - cheat sheet cheatsheet
+  - in-memory database
+  - NoSQL
+  - expiration TTL
+  - pub/sub
+  - scripting Lua
+  - hashes sorted sets lists bitmaps
+---
+
+{% assign reference = site.data.redis %} {% assign commands = '' | split: ',' %} {% for group in reference.groups %} {% assign commands = commands |
+concat: group.commands %} {% endfor %} {% assign commands = commands | sort: 'name' %}
+<div id="redis-reference">
+  <div class="bar" role="search" aria-label="Redis commands">
+    <input id="redis-search" type="search" placeholder="Search commands, syntax, TTL…  (/)" aria-label="Search commands" />
+    <select id="mode" aria-label="Filter by command type">
+      <option value="all">All commands</option>
+      <option value="R">Read / read-only</option>
+      <option value="W">Write</option>
+      <option value="C">Session / messaging</option>
+      <option value="A">Admin</option>
+      <option value="warn">Warnings</option>
+    </select>
+    <button id="compact" aria-pressed="false">Compact view</button>
+    <button id="clear">Clear filters</button>
+  </div>
+  <div class="layout">
+    <aside aria-label="Category navigation">
+      <a href="#command-index">Command index</a>
+      <div class="nav-title">Categories</div>
+      {% for group in reference.groups %}
+      <a href="#{{ group.id }}">{{ group.title }} <span>{{ group.commands.size }}</span></a>
+      {% endfor %}
+      <div class="nav-title">Patterns</div>
+      <a href="#comparisons">Comparisons</a>
+      <a href="#recipes">Practical recipes</a>
+    </aside>
+    <div class="sections">
+      <select id="jump" aria-label="Jump to category">
+        <option value="">Jump to category…</option>
+        <option value="command-index">Command index</option>
+        {% for group in reference.groups %}
+        <option value="{{ group.id }}">{{ group.title }}</option>
+        {% endfor %}
+        <option value="comparisons">Comparisons</option>
+        <option value="recipes">Practical recipes</option>
+      </select>
+      <section id="command-index">
+        <div class="index-heading">
+          <h2>Command index</h2>
+          <span id="count" role="status"></span>
+          <div id="card-controls" hidden>
+            <button type="button" id="expand-all">Expand all</button>
+            <button type="button" id="collapse-all">Collapse all</button>
+          </div>
+        </div>
+        <div class="index" tabindex="0" role="region" aria-label="Alphabetical commands">
+          {% for item in commands %}
+          <a data-index="{{ item.name }}" href="#{{ item.id }}">{{ item.name }}</a>
+          {% endfor %}
+        </div>
+        <div id="empty" hidden>No matching commands. Try a different keyword.</div>
+      </section>
+      {% for group in reference.groups %}
+      <section class="category" id="{{ group.id }}">
+        <h2>{{ group.title }}</h2>
+        <p class="sub">{{ group.description }}</p>
+        <div class="cards">
+          {% for item in group.commands %}
+          <details class="command" id="{{ item.id }}" data-name="{{ item.name }}" data-mode="{{ item.mode }}">
+            <summary>
+              <h3>
+                <span class="card-head">{{ item.name }} <span class="tag {{ item.badge }}">{{ item.label }}</span></span>
+                <span class="syntax"><code>{{ item.syntax }}</code></span>
+              </h3>
+            </summary>
+            <div class="card-body">
+              <p>{{ item.summary }}</p>
+              <div class="mini">Example · expected RESP2 result</div>
+              {% include redis-example.liquid example=item %}
+              <dl>
+                {% for fact in item.facts %}
+                <div>
+                  <dt>{{ fact[0] }}</dt>
+                  <dd>{{ fact[1] }}</dd>
+                </div>
+                {% endfor %}
+              </dl>
+              <p class="note{% if item.warning %} warn{% endif %}">
+                <strong>{% if item.warning %}Caution:{% else %}Notes:{% endif %}</strong> {{ item.note }}
+              </p>
+              <p class="related"><strong>Related:</strong> {{ item.related }}</p>
+            </div>
+          </details>
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+      <section id="comparisons">
+        <h2>Command comparisons</h2>
+        <p class="sub">Choose the operation by its behavior, not just its name.</p>
+        {% for table in reference.tables %}
+        <h3>{{ table.title }}</h3>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="{{ table.title }}">
+          <table>
+            <thead>
+              <tr>
+                {% for label in table.headers %}
+                <th scope="col">{{ label }}</th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in table.rows %}
+              <tr>
+                {% for cell in row %}
+                <td>{{ cell }}</td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endfor %}
+      </section>
+      <section id="recipes">
+        <h2>Practical recipes</h2>
+        <p class="sub">Combine commands safely in common application patterns. Each example uses an independent test namespace.</p>
+        <div class="cards">
+          {% for recipe in reference.recipes %}
+          <details class="recipe">
+            <summary><h3 class="card-head">{{ recipe.title }}</h3></summary>
+            <div class="card-body">
+              <p>{{ recipe.summary }}</p>
+              {% include redis-example.liquid example=recipe %}
+            </div>
+          </details>
+          {% endfor %}
+        </div>
+      </section>
+      <a href="#command-index">↑ Command index</a>
+    </div>
+  </div>
+</div>
+<script defer src="{{ '/assets/js/redis.js' | relative_url | bust_file_cache }}"></script>

@@ -1,0 +1,87 @@
+---
+layout: default
+---
+{% assign series = site.notes | where: 'series_id', page.parent | first %}
+{% assign parts = site.notes | where: 'parent', page.parent | sort: 'part' %}
+{% assign previous_index = page.part | minus: 2 %}
+{% assign next_index = page.part %}
+{% if page.part > 1 %}{% assign previous_part = parts[previous_index] %}{% endif %}
+{% if page.part < parts.size %}{% assign next_part = parts[next_index] %}{% endif %}
+
+<div class="note-page note-part-page">
+  <nav class="note-breadcrumbs" aria-label="Breadcrumb">
+    <a href="{{ '/notes/' | relative_url }}">notes</a>
+    <span aria-hidden="true">/</span>
+    <a href="{{ series.url | relative_url }}">{{ series.title | escape }}</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">{{ page.title | escape }}</span>
+  </nav>
+
+  <header class="note-page__header">
+    <p class="note-page__eyebrow">
+      PART {{ page.part }}
+      <span aria-hidden="true">/</span> {{ parts.size }}
+    </p>
+    <h1 id="note-title">{{ page.title | escape }}</h1>
+    <p class="note-page__description">{{ page.description | escape }}</p>
+    <div class="note-page__metadata">
+      {% if page.status -%}
+        <span class="note-page__status">{{ page.status | capitalize | escape }}</span>
+      {%- endif %}
+      {% if page.tags.size > 0 %}
+        <ul class="note-page__tags" aria-label="Topics">
+          {% for tag in page.tags %}
+            <li>{{ tag | escape }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if page.parent == 'lambda-cube' %}
+    {% include lambda-cube-map.liquid current_part=page.part %}
+  {% endif %}
+
+  <div class="note-page__layout">
+    <aside class="note-page__contents">
+      <nav aria-label="{{ series.title | escape }} sections">
+        <p class="note-page__contents-label">In this series</p>
+        <ol>
+          {% for part in parts %}
+            <li>
+              <a
+                href="{{ part.url | relative_url }}"
+                {% if part.url == page.url %}
+                  aria-current="page"
+                {% endif %}
+              >
+                <span aria-hidden="true">{{ forloop.index }}</span>{{ part.title | escape }}
+              </a>
+            </li>
+          {% endfor %}
+        </ol>
+      </nav>
+    </aside>
+    <article class="note-page__body" aria-labelledby="note-title">{{ content }}</article>
+  </div>
+
+  <nav class="note-part__pager" aria-label="Section navigation">
+    {% if previous_part %}
+      <a rel="prev" href="{{ previous_part.url | relative_url }}"
+        ><span>Previous part</span><strong>{{ previous_part.title | escape }}</strong></a
+      >
+    {% else %}
+      <span class="note-part__pager-spacer" aria-hidden="true"></span>
+    {% endif %}
+    {% if next_part %}
+      <a rel="next" href="{{ next_part.url | relative_url }}"
+        ><span>Next part</span><strong>{{ next_part.title | escape }}</strong></a
+      >
+    {% else %}
+      <a href="{{ series.url | relative_url }}"
+        ><span>Reading path</span><strong>All {{ parts.size }} parts</strong></a
+      >
+    {% endif %}
+  </nav>
+</div>
+<script defer src="{{ '/assets/js/note-math.js' | relative_url | bust_file_cache }}"></script>

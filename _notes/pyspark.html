@@ -1,0 +1,105 @@
+---
+layout: note
+reference: pyspark
+title: PySpark Configuration
+permalink: /notes/pyspark/
+field: data engineering
+tags:
+  - PySpark
+  - Spark SQL
+  - query optimization
+  - Apache Iceberg
+  - Apache Gluten
+  - Velox
+description: "Choose settings for scans, joins, shuffles and Iceberg writes. Check what changed with EXPLAIN, adaptive plans and native execution metrics."
+search_aliases:
+  - spark-submit SparkConf spark.sql tuning AQE partitions broadcast skew
+  - memory off-heap executors Arrow parquet performance
+---
+
+{% assign chapters = site.data.pyspark %}
+<div id="pyspark-reference" class="field-reference">
+  <div class="bar" role="search" aria-label="PySpark topics" hidden>
+    <input class="search" id="pyspark-search" type="search" aria-label="Search PySpark" placeholder="Search topics, SQL, symptoms… (/)" />
+    <button class="control" id="compact" aria-pressed="false">Compact view</button>
+    <button class="control" id="reset">Clear filters</button>
+  </div>
+  <div class="layout">
+    <aside aria-label="PySpark chapters">
+      <a href="#pyspark-reference">Overview</a>
+      {% for section in chapters %}
+      <a href="#{{ section.id }}"><span class="number">{{ forloop.index }}</span>{{ section.title | escape }}</a>
+      {% endfor %}
+    </aside>
+    <div class="chapters">
+      <select class="control mobile-nav" id="jump" aria-label="Jump to chapter" hidden>
+        <option value="">Jump to chapter…</option>
+        {% for section in chapters %}
+        <option value="{{ section.id }}">{{ section.title | escape }}</option>
+        {% endfor %}
+      </select>
+      <p class="lead">
+        <a href="#query-plans">Inspect the query plan</a>, change one setting, then compare the same query on the same input. For slow joins, check
+        <a href="#adaptive-execution">shuffle and skew</a>. For small files, check <a href="#iceberg-writes">Iceberg writes</a>. For native fallback,
+        inspect <a href="#velox-diagnostics">Velox operators</a>.
+      </p>
+      <p>
+        Use <strong>Startup</strong> properties in spark-defaults.conf or pass each as <code>--conf key=value</code> to spark-submit. Apply
+        <strong>Session</strong> settings before planning the query. <strong>Read</strong> and <strong>Write</strong> options apply to one operation;
+        <strong>Table</strong> properties persist. Run SQL statements one at a time in the same session. Values are examples, not defaults.
+      </p>
+      <div class="tools" hidden>
+        <label for="level">Scope</label
+        ><select id="level">
+          <option value="all">All scopes</option>
+          {% assign levels = 'Inspect,Startup,Session,Read,Write,Table' | split: ',' %}{% for level in levels %}
+          <option>{{ level | escape }}</option>
+          {% endfor %}
+        </select>
+        <label for="topic">Area</label
+        ><select id="topic">
+          <option value="all">All areas</option>
+          {% assign areas = chapters | map: 'area' | uniq %}{% for area in areas %}
+          <option>{{ area | escape }}</option>
+          {% endfor %}
+        </select>
+        <span id="count" class="count" aria-live="polite"></span>
+        <button class="control" id="expand">Expand all</button><button class="control" id="collapse">Collapse all</button>
+      </div>
+      <p class="filterzero" id="empty" hidden>No matches. Try another term or clear the filters.</p>
+      {% for section in chapters %}
+      <details class="chapter" id="{{ section.id }}" data-topic="{{ section.area }}">
+        <summary>
+          <h2>
+            <span class="chapter-heading"
+              ><span class="chapter-num">Chapter {{ forloop.index }}</span><span class="tag read">{{ section.area }}</span></span
+            >{{ section.title | escape }}
+          </h2>
+        </summary>
+        <div class="chapter-content"><p>{{ section.intro | escape }}</p></div>
+        <div class="entries">
+          {% for card in section.cards %}
+          <details class="example" data-scope="{{ card.scope }}" id="{{ section.id }}-{{ card.title | slugify }}">
+            <summary>
+              <span class="tag other">{{ card.scope }}</span> <code class="card-title">{{ card.title | escape }}</code
+              ><span class="card-abstract">{{ card.summary | escape }}</span>
+            </summary>
+            <p>{{ card.body | escape | newline_to_br }}</p>
+            {% if card.code %}
+            <div class="codewrap">
+              <div class="codehead">
+                {{ card.lang | escape }}<button class="copy" aria-label="Copy example: {{ card.title | escape }}">Copy</button>
+              </div>
+              <pre><code>{{ card.code | escape }}</code></pre>
+            </div>
+            {% endif %}
+          </details>
+          {% endfor %}
+        </div>
+        <a href="#pyspark-reference">↑ Overview</a>
+      </details>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script src="{{ '/assets/js/field-reference.js' | relative_url }}" defer></script>

@@ -1,0 +1,154 @@
+---
+layout: note
+reference: starrocks
+title: StarRocks
+permalink: /notes/starrocks/
+field: databases
+tags:
+  - StarRocks
+  - OLAP
+  - SQL
+  - data warehousing
+  - query optimization
+  - distributed systems
+description: "Design analytical tables, load events, read query plans and diagnose slow workloads in StarRocks 3.5."
+search_aliases:
+  - star rocks columnar MPP lakehouse
+  - primary key duplicate key partitioning bucketing indexes
+  - stream load routine load Kafka ingestion
+  - materialized views EXPLAIN compaction RBAC
+---
+
+{% assign chapters = site.data.starrocks %}
+<div id="starrocks-reference" class="field-reference">
+  <div class="bar" role="search" aria-label="StarRocks topics" hidden>
+    <input class="search" id="starrocks-search" type="search" aria-label="Search StarRocks" placeholder="Search topics, SQL, symptoms… (/)" />
+    <button class="control" id="compact" aria-pressed="false">Compact view</button>
+    <button class="control" id="reset">Clear filters</button>
+  </div>
+  <div class="layout">
+    <aside aria-label="StarRocks chapters">
+      <a href="#starrocks-reference">Overview</a>
+      <a href="#key-lab">Lab · Replay a write</a>
+      {% for section in chapters %}
+      <a href="#{{ section.id }}"><span class="number">{{ forloop.index }}</span>{{ section.title | escape }}</a>
+      {% endfor %}
+    </aside>
+    <div class="chapters">
+      <select class="control mobile-nav" id="jump" aria-label="Jump to chapter" hidden>
+        <option value="">Jump to chapter…</option>
+        <option value="key-lab">Lab · Replay a write</option>
+        {% for section in chapters %}
+        <option value="{{ section.id }}">{{ section.title | escape }}</option>
+        {% endfor %}
+      </select>
+      <p class="lead">
+        Start with a question about the data: if the same order arrives twice, should the second row count? That decision shapes the table, the load
+        pipeline and the meaning of every total you publish.
+      </p>
+      <p>
+        Examples target StarRocks 3.5. Use a disposable database for write examples. The lab runs locally in the browser; it does not execute SQL.
+      </p>
+      <p>
+        For the SQL walkthrough, start with <a href="#order-analytics-4">database setup</a>, then build the
+        <a href="#event-table">event ledger</a> and <a href="#state-and-keys">current state</a>. If you’re debugging a report, jump to
+        <a href="#retry-safety">duplicate loads</a>, <a href="#runtime-profiles">slow queries</a> or <a href="#health-and-incidents">missing data</a>.
+      </p>
+      <div id="key-lab" class="sim">
+        <h3>Replay a write</h3>
+        <p>Order 42 arrives with an amount of 12. A correction sets it to 15. What happens if a retry writes the correction again?</p>
+        <div class="lab-controls" hidden>
+          <label for="writes">Successful writes</label
+          ><select class="control" id="writes">
+            <option value="1">12</option>
+            <option value="2">12 → 15</option>
+            <option value="3" selected>12 → 15 → 15</option>
+          </select>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Table model</th>
+                <th>Visible amounts</th>
+                <th>Sum</th>
+              </tr>
+            </thead>
+            <tbody aria-live="polite">
+              <tr>
+                <td>Duplicate Key</td>
+                <td>12, 15, 15</td>
+                <td>42</td>
+              </tr>
+              <tr>
+                <td>Primary Key</td>
+                <td>15</td>
+                <td>15</td>
+              </tr>
+              <tr>
+                <td>Aggregate Key (SUM)</td>
+                <td>42</td>
+                <td>42</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="legend">
+          Assume separate commits in the order shown, one key (order ID), full rows and no load deduplication. Only the Primary Key result here
+          describes the current amount. A SUM column expects increments, not replacement values.
+        </p>
+      </div>
+      <div class="tools" hidden>
+        <label for="level">Level</label
+        ><select id="level">
+          <option value="all">All levels</option>
+          {% assign levels = chapters | map: 'level' | uniq %}{% for level in levels %}
+          <option>{{ level | escape }}</option>
+          {% endfor %}
+        </select>
+        <label for="topic">Area</label
+        ><select id="topic">
+          <option value="all">All areas</option>
+          {% assign areas = chapters | map: 'area' | uniq %}{% for area in areas %}
+          <option>{{ area | escape }}</option>
+          {% endfor %}
+        </select>
+        <span id="count" class="count" aria-live="polite"></span>
+        <button class="control" id="expand">Expand all</button><button class="control" id="collapse">Collapse all</button>
+      </div>
+      <p class="filterzero" id="empty" hidden>No matches. Try another term or clear the filters.</p>
+      {% for section in chapters %}
+      <details class="chapter" id="{{ section.id }}" data-level="{{ section.level }}" data-topic="{{ section.area }}">
+        <summary>
+          <h2>
+            <span class="chapter-heading"
+              ><span class="chapter-num">Chapter {{ forloop.index }}</span><span class="tag other">{{ section.level }}</span
+              ><span class="tag read">{{ section.area }}</span></span
+            >{{ section.title | escape }}
+          </h2>
+        </summary>
+        <div class="chapter-content"><p>{{ section.intro | escape }}</p></div>
+        <div class="entries">
+          {% for card in section.cards %}
+          <details class="example" id="{{ section.id }}-{{ forloop.index }}">
+            <summary><span class="card-title">{{ card.title | escape }}</span><span class="card-abstract">{{ card.summary | escape }}</span></summary>
+            <p>{{ card.body | escape | newline_to_br }}</p>
+            {% if card.caution %}
+            <p class="callout warning">{{ card.caution | escape }}</p>
+            {% endif %} {% if card.code %}
+            <div class="codewrap">
+              <div class="codehead">SQL<button class="copy" aria-label="Copy SQL: {{ card.title | escape }}">Copy</button></div>
+              <pre><code>{{ card.code | escape }}</code></pre>
+            </div>
+            {% endif %}
+          </details>
+          {% endfor %}
+        </div>
+        <a href="#starrocks-reference">↑ Overview</a>
+      </details>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script src="{{ '/assets/js/field-reference.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/starrocks.js' | relative_url }}" defer></script>
