@@ -2,9 +2,19 @@ github_users:
   - AmirFaridi-2002
 
 github_repos:
+  - repo: AmirFaridi-2002/Incorrectness-Logic
+    category: Formal methods
+    language: Lean 4
+    description: "O’Hearn’s Incorrectness Logic in Lean, with soundness and completeness proofs for normal and error exits."
   - repo: AmirFaridi-2002/CNS
-    description: "Computational Neuroscience course project covering neural biophysics, synaptic plasticity, network connectivity, and learning on the visual cortex."
+    category: Neuroscience
+    language: Jupyter Notebook
+    description: "Models of neural biophysics, synaptic plasticity and learning in the visual cortex."
   - repo: AmirFaridi-2002/Assembly
-    description: "MS-DOS v1.25 source code exploration and image-processing tools implemented in x86 Assembly."
+    category: Systems
+    language: x86 Assembly
+    description: "An exploration of MS-DOS 1.25 source code and image processing in x86 assembly."
   - repo: AmirFaridi-2002/Solutions
-    description: "My worked solutions for several books I've been studying. Feel free to contribute!"
+    category: Study notes
+    language: TeX
+    description: "My worked solutions to textbook exercises. Contributions are welcome."

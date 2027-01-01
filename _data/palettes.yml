@@ -1,6 +1,17 @@
 # Single source of truth for the site-wide palette preview.
 # The first entry is the default when no palette has been saved.
 # Keep the six user-supplied values of each alternative exactly as given.
+- id: original
+  label: navy
+  background: "#101923"
+  surface: "#192735"
+  border: "#3b4d59"
+  accent: "#d1ae77"
+  text_muted: "#aeb8bf"
+  text_primary: "#e8e7df"
+  focus: "#f3c778"
+  code_bg: "#0b141d"
+
 - id: forest
   label: forest
   background: "#101C19"
@@ -36,14 +47,3 @@
   accent: "#D1B47C"
   text_muted: "#B9AB91"
   text_primary: "#EFE2C8"
-
-- id: original
-  label: navy
-  background: "#101923"
-  surface: "#192735"
-  border: "#3b4d59"
-  accent: "#d1ae77"
-  text_muted: "#aeb8bf"
-  text_primary: "#e8e7df"
-  focus: "#f3c778"
-  code_bg: "#0b141d"
