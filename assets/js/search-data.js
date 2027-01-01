@@ -203,6 +203,66 @@ ninja.data = [{
           description: "",
           section: "Books",handler: () => {
               window.location.href = "/books/Walking_With_Plato/";
+            },},{id: "notes-apache-kafka",
+          title: 'Apache Kafka',
+          description: "Explore Kafka 4.4 through 20 chapters, interactive labs, CLI commands, programming examples and failure scenarios.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/kafka/";
+            },},{id: "notes-the-λ-cube",
+          title: 'The λ-cube',
+          description: "Seven linked notes from untyped lambda terms to propositions as types.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/";
+            },},{id: "notes-lambda-c",
+          title: 'Lambda C',
+          description: "The pure Calculus of Constructions: four dependencies in one typed calculus.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/lambda-c/";
+            },},{id: "notes-lambda-p",
+          title: 'Lambda P',
+          description: "Dependent products: types indexed by terms, with precise contexts and conversion.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/lambda-p/";
+            },},{id: "notes-lambda-two",
+          title: 'Lambda Two',
+          description: "System F: abstraction over types, polymorphic data, iteration, and its limits.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/lambda-two/";
+            },},{id: "notes-lambda-weak-omega",
+          title: 'Lambda Weak Omega',
+          description: "Kinds, type operators, and conversion without term-level polymorphism.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/lambda-weak-omega/";
+            },},{id: "notes-propositions-as-types",
+          title: 'Propositions as Types',
+          description: "Proofs as terms, dependent witnesses, and the limits of the pure cube.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/propositions-as-types/";
+            },},{id: "notes-simply-typed-lambda-calculus",
+          title: 'Simply Typed Lambda Calculus',
+          description: "Simple types, typing judgments, decidability, normalization, and expressive limits.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/simply-typed-lambda-calculus/";
+            },},{id: "notes-untyped-lambda-calculus",
+          title: 'Untyped Lambda Calculus',
+          description: "Syntax, substitution, reduction, encodings, and recursion before types enter the picture.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/lambda-cube/untyped-lambda-calculus/";
+            },},{id: "notes-pyspark-configuration",
+          title: 'PySpark Configuration',
+          description: "Choose settings for scans, joins, shuffles and Iceberg writes. Check what changed with EXPLAIN, adaptive plans and native execution metrics.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/pyspark/";
+            },},{id: "notes-redis",
+          title: 'Redis',
+          description: "Search 230 Redis commands across 17 categories, compare related commands, and explore practical recipes with copyable examples.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/redis/";
+            },},{id: "notes-starrocks",
+          title: 'StarRocks',
+          description: "Design analytical tables, load events, read query plans and diagnose slow workloads in StarRocks 3.5.",
+          section: "Notes",handler: () => {
+              window.location.href = "/notes/starrocks/";
             },},{id: "projects-correctness-and-incorrectness-reasoning-for-quantum-programs",
           title: 'Correctness and Incorrectness Reasoning for Quantum Programs',
           description: "BSC Thesis Report (University of Tehran)",
