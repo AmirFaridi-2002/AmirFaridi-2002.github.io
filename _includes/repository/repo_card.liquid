@@ -34,4 +34,7 @@
     </a>
   </h2>
   <div class="repo-card__desc">{{ item.description | escape }}</div>
+  {% if item.explorer %}
+    <a class="repo-card__explore" href="{{ item.explorer | relative_url }}">Explore architecture →</a>
+  {% endif %}
 </article>

@@ -3,6 +3,7 @@ github_users:
 
 github_repos:
   - repo: AmirFaridi-2002/Incorrectness-Logic
+    explorer: /repositories/incorrectness-logic/
     category: Formal methods
     language: Lean 4
     description: "O’Hearn’s Incorrectness Logic in Lean, with soundness and completeness proofs for normal and error exits."

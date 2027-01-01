@@ -1,3 +1,14 @@
+.repo-grid .repo-card__explore {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  color: var(--subject);
+  font:
+    600 14px/1.6 Arial,
+    sans-serif;
+  margin-top: 10px;
+}
+
 .repo-toolbar,
 .repo-filters:not([hidden]),
 .repo-card__meta {

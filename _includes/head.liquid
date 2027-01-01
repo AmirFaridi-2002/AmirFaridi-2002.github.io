@@ -70,6 +70,9 @@
 {% endif %}
 <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url | bust_css_cache }}">
 {% include palette-styles.liquid %}
+{% if page.explorer %}
+  <link rel="stylesheet" href="{{ '/assets/css/architecture.css' | relative_url | bust_css_cache }}">
+{% endif %}
 {% if page.reference == 'kafka' or page.reference == 'starrocks' or page.reference == 'pyspark' %}
   <link rel="stylesheet" href="{{ '/assets/css/kafka.css' | relative_url | bust_css_cache }}">
 {% endif %}

@@ -1,0 +1,38 @@
+---
+layout: default
+title: Incorrectness Logic in Lean 4
+permalink: /repositories/incorrectness-logic/
+explorer: il
+---
+
+<article
+  id="atlas"
+  data-catalog="{{ '/assets/architecture/il/catalog.json' | relative_url | bust_file_cache }}"
+  data-source="{{ '/assets/architecture/il/source.json' | relative_url | bust_file_cache }}"
+>
+  <header class="atlas-head">
+    <div class="arc-row">
+      <a href="{{ '/repositories/' | relative_url }}">← Repositories</a
+      ><a id="arc-revision" href="https://github.com/AmirFaridi-2002/Incorrectness-Logic">GitHub ↗</a>
+    </div>
+    <h1>Incorrectness Logic <em>in Lean 4</em></h1>
+    <p>
+      Can a program actually reach a particular error? In <a href="https://doi.org/10.1145/3371078">O’Hearn’s logic</a>, a triple
+      <code>[P] C [ε: Q]</code> says that every state in Q is reachable from some state in P by running C with exit ε, either normal or erroneous.
+    </p>
+  </header>
+  <section id="arc-work" aria-label="Repository explorer">
+    <nav class="arc-row" id="arc-nav" aria-label="Explorer views"></nav>
+    <div id="arc-content">
+      <p>
+        Start with the <a href="https://github.com/AmirFaridi-2002/Incorrectness-Logic/blob/master/GUIDE.md">proof guide</a> or browse the
+        <a href="https://github.com/AmirFaridi-2002/Incorrectness-Logic/tree/master/IL">Lean modules</a>.
+      </p>
+    </div>
+  </section>
+  <footer class="arc-row">
+    <span>Archify maps · Static source snapshot, not a running verifier</span
+    ><a href="{{ '/assets/architecture/il/LICENSE.txt' | relative_url }}">Source license ↗</a>
+  </footer>
+</article>
+<script defer src="{{ '/assets/js/architecture.js' | relative_url | bust_file_cache }}"></script>
